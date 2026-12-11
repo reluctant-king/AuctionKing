@@ -1220,19 +1220,19 @@ export default function App() {
       )}
       {screen === "auction" && (
         <div className="stack">
-          <div className="grid-2">
-            <div className="panel panel-pad">
+          <div className="auction-live-layout">
+            <div className={`auction-wheel-pane panel panel-pad ${activePlayer ? "has-focus" : ""}`}>
               <div className="panel-head">
                 <div>
                   <h2 className="panel-title">Spin <span className="accent">Wheel</span></h2>
-                  <p className="panel-sub">Spin to pick the next player number. The selected player's card jumps in with their photo.</p>
+                  <p className="panel-sub">Spin to pick the next player. When a player is selected, the card takes focus.</p>
                 </div>
                 <span className="chip chip-amber"><i className="fa-solid fa-circle-notch"></i> {availablePlayers.length} in wheel</span>
               </div>
 
               <div className="wheel-stage">
                 <div className="wheel-wrap">
-                  <div className={`wheel-pointer ${isSpinning ? "" : ""}`}></div>
+                  <div className={`wheel-pointer ${isSpinning ? "ticking" : ""}`}></div>
                   <canvas ref={canvasRef} width={900} height={900} aria-label="Player number wheel"></canvas>
                   <button className="wheel-hub" onClick={doSpin} disabled={!canSpin} aria-label="Spin wheel">
                     <div>{isSpinning ? "..." : "SPIN"}</div>
@@ -1253,8 +1253,66 @@ export default function App() {
                   <button className="btn btn-ghost btn-sm" onClick={() => setShowBalances(true)}><i className="fa-solid fa-wallet"></i> {isAdmin ? "Check Balances (Break)" : "View Balances"}</button>
                 </div>
               </div>
+            </div>
 
-              <div className="divider" style={{margin:"18px 0"}}></div>
+            <div className={`auction-focus-pane ${activePlayer ? "active" : ""}`}>
+              {!activePlayer ? (
+                <div className="panel panel-pad focus-idle">
+                  <div className="panel-head">
+                    <div>
+                      <h2 className="panel-title">Current <span className="accent">Player</span></h2>
+                      <p className="panel-sub">The selected player card will appear here in focus.</p>
+                    </div>
+                  </div>
+                  <div className="empty-note" style={{padding:"70px 20px"}}>
+                    <i className="fa-solid fa-dharmachakra" style={{fontSize:40, color:"var(--amber)", marginBottom:14, display:"block"}}></i>
+                    <div style={{fontWeight:800, fontSize:18, color:"var(--off)", marginBottom:6}}>Ready for next spin</div>
+                    <div>Spin the wheel to reveal the next player.</div>
+                  </div>
+                </div>
+              ) : (
+                <div className="focus-card-shell" key={revealKey}>
+                  <div className={`focus-spotlight ${soldStamp ? "sold" : ""}`}></div>
+                  <div className={`reveal-card focus-card ${revealKey ? "pop":""} ${soldStamp ? "is-sold" : ""}`}>
+                    {soldStamp && (
+                      <div className="sold-stamp"><div className="sold-stamp-inner">SOLD</div></div>
+                    )}
+                    <div className="reveal-top">
+                      <div className="slot-pill"><i className="fa-solid fa-hashtag"></i> Wheel No. {activePlayer.number}</div>
+                      <div className="player-no">#{activePlayer.number}</div>
+                    </div>
+                    <div className="player-hero">
+                      <div className="avatar avatar-focus">
+                        {activePlayer.photo ? <img src={activePlayer.photo} alt={activePlayer.name} /> : <div className="avatar-initials">{initials(activePlayer.name)}</div>}
+                        <div className="avatar-badge">NO. {activePlayer.number}</div>
+                      </div>
+                      <div className="player-meta">
+                        <div className="player-role">{activePlayer.role}</div>
+                        <h3 className="player-name focus-name">{activePlayer.name || <span className="muted">Unnamed</span>}</h3>
+                        <div className="meta-row">
+                          <div className="meta-box">
+                            <div className="meta-k">Base Value</div>
+                            <div className="meta-v">{fmt(activePlayer.basePrice)}</div>
+                          </div>
+                          <div className="meta-box">
+                            <div className="meta-k">Current Bid</div>
+                            <div className={`meta-v amber bid-value-inline ${bidBumpKey ? "bump":""}`} key={bidBumpKey}>{fmt(currentBid)}</div>
+                          </div>
+                          <div className="meta-box">
+                            <div className="meta-k">Status</div>
+                            <div className="meta-v amber" style={{fontSize:16, fontFamily:"Quicksand"}}>{soldStamp ? "SOLD" : "BIDDING"}</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="grid-2">
+            <div className="panel panel-pad">
 
               <div className="grid-2-eq">
                 <div className="panel panel-pad" style={{background:"rgba(7,43,39,.35)"}}>
@@ -1283,7 +1341,7 @@ export default function App() {
             <div className="panel panel-pad" style={{position:"relative", overflow:"hidden"}}>
               <div className="panel-head">
                 <div>
-                  <h2 className="panel-title">Current <span className="accent">Player</span></h2>
+                  <h2 className="panel-title">Bid <span className="accent">Control</span></h2>
                   <p className="panel-sub">Bid, assign team, then mark SOLD or UNSOLD. Points move automatically.</p>
                 </div>
                 {activePlayer && <span className="chip chip-amber">On Block</span>}
@@ -1291,41 +1349,12 @@ export default function App() {
 
               {!activePlayer ? (
                 <div className="empty-note" style={{padding:"50px 20px"}}>
-                  <i className="fa-solid fa-dharmachakra" style={{fontSize:36, color:"var(--amber)", marginBottom:14, display:"block"}}></i>
-                  <div style={{fontWeight:800, fontSize:16, color:"var(--off)", marginBottom:6}}>Ready for next spin</div>
-                  <div>Spin the wheel to reveal the next player card.</div>
+                  <i className="fa-solid fa-gavel" style={{fontSize:32, color:"var(--amber)", marginBottom:14, display:"block"}}></i>
+                  <div style={{fontWeight:800, fontSize:16, color:"var(--off)", marginBottom:6}}>No active player</div>
+                  <div>Spin to select a player, then bidding controls appear here.</div>
                 </div>
               ) : (
                 <div className="stack">
-                  <div className={`reveal-card ${revealKey ? "pop":""}`} key={revealKey}>
-                    {soldStamp && (
-                      <div className="sold-stamp"><div className="sold-stamp-inner">SOLD</div></div>
-                    )}
-                    <div className="reveal-top">
-                      <div className="slot-pill"><i className="fa-solid fa-hashtag"></i> Wheel No. {activePlayer.number}</div>
-                      <div className="player-no">#{activePlayer.number}</div>
-                    </div>
-                    <div className="player-hero">
-                      <div className="avatar">
-                        {activePlayer.photo ? <img src={activePlayer.photo} alt={activePlayer.name} /> : <div className="avatar-initials">{initials(activePlayer.name)}</div>}
-                        <div className="avatar-badge">NO. {activePlayer.number}</div>
-                      </div>
-                      <div className="player-meta">
-                        <div className="player-role">{activePlayer.role}</div>
-                        <h3 className="player-name">{activePlayer.name || <span className="muted">Unnamed</span>}</h3>
-                        <div className="meta-row">
-                          <div className="meta-box">
-                            <div className="meta-k">Base Value</div>
-                            <div className="meta-v">{fmt(activePlayer.basePrice)}</div>
-                          </div>
-                          <div className="meta-box">
-                            <div className="meta-k">Status</div>
-                            <div className="meta-v amber" style={{fontSize:16, fontFamily:"Quicksand"}}>{soldStamp ? "SOLD" : "BIDDING"}</div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
 
                   <div className="bid-panel">
                     <div className="bid-display">
