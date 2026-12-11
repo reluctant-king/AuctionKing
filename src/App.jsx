@@ -101,8 +101,8 @@ function normalizeTeams(list, fallbackBudget = DEFAULT_PURSE) {
   }));
 }
 
-const ADMIN_EMAIL = "admin@wintercup.com";
-const ADMIN_PIN = "admin123";
+const ADMIN_EMAIL = import.meta.env.VITE_ADMIN_EMAIL || "admin@wintercup.com";
+const ADMIN_PIN = import.meta.env.VITE_ADMIN_PIN || "admin123";
 
 function getModeFromLocation() {
   const p = new URLSearchParams(window.location.search);
