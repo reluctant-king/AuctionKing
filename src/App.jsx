@@ -145,6 +145,8 @@ export default function App() {
   const [lastSold, setLastSold] = useState(saved?.lastSold ?? null);
   const [soldStamp, setSoldStamp] = useState(false);
   const [revealKey, setRevealKey] = useState(0);
+  const [cardFlipped, setCardFlipped] = useState(false);
+  const [soldAnim, setSoldAnim] = useState(null); // null | 'punch' | 'shake' | 'tuck'
   const [bidBumpKey, setBidBumpKey] = useState(0);
   const [flashTeamId, setFlashTeamId] = useState(null);
   const [dropTeamId, setDropTeamId] = useState(null);
@@ -326,6 +328,28 @@ export default function App() {
     }
   }, [activePlayerId]);
 
+  // reveal animation: deal in then flip to front (works for admin + viewer sync)
+  useEffect(() => {
+    if (activePlayerId) {
+      setCardFlipped(false);
+      setSoldAnim(null);
+      const t = setTimeout(() => setCardFlipped(true), 260);
+      return () => clearTimeout(t);
+    } else {
+      setCardFlipped(false);
+      if (!soldStamp) setSoldAnim(null);
+    }
+  }, [activePlayerId, revealKey]);
+
+  // SOLD punch sequence: slam + ink burst + impact shake (card stays visible)
+  useEffect(() => {
+    if (!soldStamp || !activePlayerId) return;
+    setSoldAnim("punch");
+    const t1 = setTimeout(() => setSoldAnim("shake"), 120);
+    const t2 = setTimeout(() => setSoldAnim("settled"), 520);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [soldStamp, activePlayerId]);
+
   // auction end detection
   const endedDismissedRef = useRef(false);
   useEffect(() => {
@@ -417,6 +441,8 @@ export default function App() {
     setSelectedTeamId(null);
     setCurrentBid(defaultBase);
     setSoldStamp(false);
+    setCardFlipped(false);
+    setSoldAnim(null);
   };
 
   const applyPlayerCount = () => {
@@ -691,6 +717,7 @@ export default function App() {
     setConfettiOn(true);
     sfx("sold");
     toast(`${activePlayer.name} SOLD to ${selectedTeam.name} for ${money(currentBid)} pts`);
+    // punch then tuck is driven by soldStamp effect; clear card after animation
     setTimeout(()=>setConfettiOn(false), 1800);
     setTimeout(()=>setFlashTeamId(null), 1000);
     setTimeout(()=>setDropTeamId(null), 700);
@@ -1271,36 +1298,49 @@ export default function App() {
                   </div>
                 </div>
               ) : (
-                <div className="focus-card-shell" key={revealKey}>
+                <div className={`focus-card-shell card-scene animate-card-deal ${soldAnim==="shake" ? "animate-punch-shake" : ""}`} key={revealKey}>
                   <div className={`focus-spotlight ${soldStamp ? "sold" : ""}`}></div>
-                  <div className={`reveal-card focus-card ${revealKey ? "pop":""} ${soldStamp ? "is-sold" : ""}`}>
-                    {soldStamp && (
-                      <div className="sold-stamp"><div className="sold-stamp-inner">SOLD</div></div>
-                    )}
-                    <div className="reveal-top">
-                      <div className="slot-pill"><i className="fa-solid fa-hashtag"></i> Wheel No. {activePlayer.number}</div>
-                      <div className="player-no">#{activePlayer.number}</div>
+
+                  <div className={`sold-punch ${(soldAnim==="punch" || soldAnim==="shake" || soldAnim==="settled") ? "sold-punch--active" : ""}`}>
+                    <div className={`sold-ink-burst ${(soldAnim==="punch" || soldAnim==="shake" || soldAnim==="settled") ? "sold-ink-burst--active" : ""}`}></div>
+                    <div className="sold-punch-badge">SOLD<span className="sold-punch-sub">Winter Cup</span></div>
+                  </div>
+
+                  <div className={`card-3d focus-card-3d ${cardFlipped ? "is-flipped" : ""}`}>
+                    <div className="card-face card-back-face">
+                      <div className="card-back-pattern"></div>
+                      <div className="card-back-logo"><i className="fa-solid fa-snowflake"></i></div>
+                      <div className="card-back-sub">Winter Cup 2026</div>
+                      <div className="card-back-title">Player <span>Reveal</span></div>
+                      <div className="muted" style={{fontSize:12, letterSpacing:".08em"}}>SPINNING THE LOT...</div>
                     </div>
-                    <div className="player-hero">
-                      <div className="avatar avatar-focus">
-                        {activePlayer.photo ? <img src={activePlayer.photo} alt={activePlayer.name} /> : <div className="avatar-initials">{initials(activePlayer.name)}</div>}
-                        <div className="avatar-badge">NO. {activePlayer.number}</div>
+
+                    <div className="card-face card-face--front card-front-face">
+                      <div className="reveal-top">
+                        <div className="slot-pill"><i className="fa-solid fa-hashtag"></i> Wheel No. {activePlayer.number}</div>
+                        <div className="player-no">#{activePlayer.number}</div>
                       </div>
-                      <div className="player-meta">
-                        <div className="player-role">{activePlayer.role}</div>
-                        <h3 className="player-name focus-name">{activePlayer.name || <span className="muted">Unnamed</span>}</h3>
-                        <div className="meta-row">
-                          <div className="meta-box">
-                            <div className="meta-k">Base Value</div>
-                            <div className="meta-v">{fmt(activePlayer.basePrice)}</div>
-                          </div>
-                          <div className="meta-box">
-                            <div className="meta-k">Current Bid</div>
-                            <div className={`meta-v amber bid-value-inline ${bidBumpKey ? "bump":""}`} key={bidBumpKey}>{fmt(currentBid)}</div>
-                          </div>
-                          <div className="meta-box">
-                            <div className="meta-k">Status</div>
-                            <div className="meta-v amber" style={{fontSize:16, fontFamily:"Quicksand"}}>{soldStamp ? "SOLD" : "BIDDING"}</div>
+                      <div className="player-hero" style={{marginTop:10}}>
+                        <div className="avatar avatar-focus">
+                          {activePlayer.photo ? <img src={activePlayer.photo} alt={activePlayer.name} /> : <div className="avatar-initials">{initials(activePlayer.name)}</div>}
+                          <div className="avatar-badge">NO. {activePlayer.number}</div>
+                        </div>
+                        <div className="player-meta">
+                          <div className="player-role">{activePlayer.role}</div>
+                          <h3 className="player-name focus-name">{activePlayer.name || <span className="muted">Unnamed</span>}</h3>
+                          <div className="meta-row">
+                            <div className="meta-box">
+                              <div className="meta-k">Base Value</div>
+                              <div className="meta-v">{fmt(activePlayer.basePrice)}</div>
+                            </div>
+                            <div className="meta-box">
+                              <div className="meta-k">Current Bid</div>
+                              <div className={`meta-v amber bid-value-inline ${bidBumpKey ? "bump":""}`} key={bidBumpKey}>{fmt(currentBid)}</div>
+                            </div>
+                            <div className="meta-box">
+                              <div className="meta-k">Status</div>
+                              <div className="meta-v amber" style={{fontSize:16, fontFamily:"Quicksand"}}>{soldStamp ? "SOLD" : "BIDDING"}</div>
+                            </div>
                           </div>
                         </div>
                       </div>
