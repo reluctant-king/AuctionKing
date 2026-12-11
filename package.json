@@ -7,13 +7,18 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "server": "node server/index.js"
+    "server": "node server/index.js",
+    "db:flush": "node server/flush.js"
   },
   "dependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "cors": "^2.8.6",
+    "dotenv": "^16.5.0",
+    "express": "^4.22.3",
     "mongodb": "^6.16.0",
-    "dotenv": "^16.5.0"
+    "mongoose": "^8.24.13",
+    "multer": "^1.4.5-lts.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",

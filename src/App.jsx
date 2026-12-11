@@ -432,7 +432,7 @@ export default function App() {
     ctx.restore();
   };
 
-  useEffect(() => { drawWheel(wheelRotation, availablePlayers); }, [wheelRotation, availablePlayers.length, players]);
+  useEffect(() => { if (!activePlayerId) drawWheel(wheelRotation, availablePlayers); }, [wheelRotation, availablePlayers.length, players, activePlayerId]);
   useEffect(() => () => { if (spinReq.current) cancelAnimationFrame(spinReq.current); }, []);
 
   // ---------- actions ----------
@@ -532,13 +532,50 @@ export default function App() {
   const updatePlayer = (id, patch) => { if (!isAdmin) return; setPlayers(prev => prev.map(p => p.id === id ? {...p, ...patch} : p)); };
   const updateTeam = (id, patch) => { if (!isAdmin) return; setTeams(prev => prev.map(t => t.id === id ? {...t, ...patch} : t)); };
 
+  const photoUrlForNumber = (number) => `/api/players/${encodeURIComponent(number)}/photo?v=${Date.now()}`;
+
+  const refreshPhotoMap = async () => {
+    try {
+      const res = await fetch("/api/players/photos", { cache: "no-store" });
+      if (!res.ok) return;
+      const map = await res.json();
+      if (!map || typeof map !== "object") return;
+      setPlayers(prev => prev.map(p => {
+        const url = map[p.number];
+        return url ? { ...p, photo: `${url}?v=${Date.now()}` } : p;
+      }));
+    } catch {
+      // server may be offline; local preview still works
+    }
+  };
+
+  useEffect(() => { refreshPhotoMap(); }, []);
+
   const handlePhoto = async (playerId, file) => {
     if (!requireAdmin()) return;
     if (!file) return;
-    if (file.size > 2.5 * 1024 * 1024) { toast("Image too large (max 2.5MB).", "err"); return; }
-    const dataUrl = await fileToDataUrl(file);
-    updatePlayer(playerId, { photo: dataUrl });
-    toast("Photo connected to player number");
+    if (file.size > 3 * 1024 * 1024) { toast("Image too large (max 3MB).", "err"); return; }
+    const player = players.find(p => p.id === playerId);
+    if (!player) return;
+
+    // local preview immediately
+    try {
+      const local = await fileToDataUrl(file);
+      updatePlayer(playerId, { photo: local });
+    } catch {}
+
+    // persist to MongoDB via API (linked by player number)
+    try {
+      const fd = new FormData();
+      fd.append("photo", file);
+      fd.append("name", player.name || "");
+      const res = await fetch(`/api/players/${encodeURIComponent(player.number)}/photo`, { method: "POST", body: fd });
+      if (!res.ok) throw new Error(await res.text() || "Upload failed");
+      updatePlayer(playerId, { photo: photoUrlForNumber(player.number) });
+      toast(`Photo linked to #${player.number}`);
+    } catch {
+      toast("Saved locally, but DB upload failed (check server/Mongo).", "err");
+    }
   };
 
   const handleTeamLogo = async (teamId, file) => {
@@ -676,6 +713,7 @@ export default function App() {
     setPlayers(prev => prev.filter((_,i)=>i!==idx));
   };
   // ---------- spin (legacy unused; real impl is spinRef below) ----------
+  // ---------- spin ----------
 
   // ---------- bidding ----------
   const bumpBid = (amount) => {
@@ -1247,12 +1285,13 @@ export default function App() {
       )}
       {screen === "auction" && (
         <div className="stack">
-          <div className="auction-live-layout">
-            <div className={`auction-wheel-pane panel panel-pad ${activePlayer ? "has-focus" : ""}`}>
+          {!activePlayer ? (
+          <div className="auction-live-layout single">
+            <div className="auction-wheel-pane panel panel-pad">
               <div className="panel-head">
                 <div>
                   <h2 className="panel-title">Spin <span className="accent">Wheel</span></h2>
-                  <p className="panel-sub">Spin to pick the next player. When a player is selected, the card takes focus.</p>
+                  <p className="panel-sub">Spin to pick the next player. The selected player card will take the center stage.</p>
                 </div>
                 <span className="chip chip-amber"><i className="fa-solid fa-circle-notch"></i> {availablePlayers.length} in wheel</span>
               </div>
@@ -1269,10 +1308,10 @@ export default function App() {
                 {isAdmin ? (
                 <button id="spin-trigger" className="spin-btn" onClick={doSpin} disabled={!canSpin}>
                   <i className={`fa-solid ${isSpinning ? "fa-spinner fa-spin" : "fa-bolt"}`}></i>
-                  {isSpinning ? "SPINNING..." : activePlayer && !soldStamp ? "FINISH CURRENT PLAYER" : "SPIN NEXT PLAYER"}
+                  {isSpinning ? "SPINNING..." : "SPIN NEXT PLAYER"}
                 </button>
                 ) : (
-                <div className="viewer-live-pill"><i className="fa-solid fa-broadcast-tower"></i> {isSpinning ? "Wheel Spinning..." : activePlayer ? "Player On Auction" : "Waiting for next spin"}</div>
+                <div className="viewer-live-pill"><i className="fa-solid fa-broadcast-tower"></i> {isSpinning ? "Wheel Spinning..." : "Waiting for next spin"}</div>
                 )}
                 <div className="row" style={{justifyContent:"center"}}>
                   <span className="chip chip-muted"><i className="fa-solid fa-gavel"></i> Sold: {soldCount}</span>
@@ -1281,23 +1320,10 @@ export default function App() {
                 </div>
               </div>
             </div>
-
-            <div className={`auction-focus-pane ${activePlayer ? "active" : ""}`}>
-              {!activePlayer ? (
-                <div className="panel panel-pad focus-idle">
-                  <div className="panel-head">
-                    <div>
-                      <h2 className="panel-title">Current <span className="accent">Player</span></h2>
-                      <p className="panel-sub">The selected player card will appear here in focus.</p>
-                    </div>
-                  </div>
-                  <div className="empty-note" style={{padding:"70px 20px"}}>
-                    <i className="fa-solid fa-dharmachakra" style={{fontSize:40, color:"var(--amber)", marginBottom:14, display:"block"}}></i>
-                    <div style={{fontWeight:800, fontSize:18, color:"var(--off)", marginBottom:6}}>Ready for next spin</div>
-                    <div>Spin the wheel to reveal the next player.</div>
-                  </div>
-                </div>
-              ) : (
+          </div>
+          ) : (
+          <div className="auction-focus-layout">
+            <div className="auction-focus-main">
                 <div className={`focus-card-shell card-scene animate-card-deal ${soldAnim==="shake" ? "animate-punch-shake" : ""}`} key={revealKey}>
                   <div className={`focus-spotlight ${soldStamp ? "sold" : ""}`}></div>
 
@@ -1347,60 +1373,22 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-              )}
-            </div>
-          </div>
-
-          <div className="grid-2">
-            <div className="panel panel-pad">
-
-              <div className="grid-2-eq">
-                <div className="panel panel-pad" style={{background:"rgba(7,43,39,.35)"}}>
-                  <div className="label">Last Sold</div>
-                  {lastSold ? (
-                    <div className="row" style={{alignItems:"center"}}>
-                      {lastSold.photo ? <img className="mini-avatar" src={lastSold.photo} alt={lastSold.name} style={{width:56,height:56,borderRadius:14}}/> : <div className="mini-avatar" style={{width:56,height:56,borderRadius:14}}>{initials(lastSold.name)}</div>}
-                      <div style={{minWidth:0}}>
-                        <div className="row-name">#{lastSold.number} {lastSold.name}</div>
-                        <div className="row-sub">{lastSold.teamName} • <span className="mono" style={{color:"var(--amber)"}}>{fmt(lastSold.amount)} pts</span></div>
-                      </div>
-                    </div>
-                  ) : <div className="muted" style={{fontSize:13}}>No sales yet.</div>}
-                  {isAdmin && lastSold && <button className="btn btn-ghost btn-sm mt-16" onClick={undoLastSale}><i className="fa-solid fa-rotate-left"></i> Undo last sale</button>}
-                </div>
-                <div className="panel panel-pad" style={{background:"rgba(7,43,39,.35)"}}>
-                  <div className="label">Unsold Pool</div>
-                  <div className="spread">
-                    <div className="muted" style={{fontSize:13}}>{unsoldPlayers.length} player(s) waiting for re-entry</div>
-                    {isAdmin && <button className="btn btn-ghost btn-sm" onClick={requeueUnsold} disabled={!unsoldPlayers.length}><i className="fa-solid fa-recycle"></i> Re-queue all</button>}
-                  </div>
-                </div>
-              </div>
             </div>
 
-            <div className="panel panel-pad" style={{position:"relative", overflow:"hidden"}}>
+            <div className="panel panel-pad auction-bid-center">
               <div className="panel-head">
                 <div>
-                  <h2 className="panel-title">Bid <span className="accent">Control</span></h2>
-                  <p className="panel-sub">Bid, assign team, then mark SOLD or UNSOLD. Points move automatically.</p>
+                  <h2 className="panel-title">Bid <span className="accent">Details</span></h2>
+                  <p className="panel-sub">Current bid, team assignment, and sold/unsold actions.</p>
                 </div>
                 {activePlayer && <span className="chip chip-amber">On Block</span>}
               </div>
-
-              {!activePlayer ? (
-                <div className="empty-note" style={{padding:"50px 20px"}}>
-                  <i className="fa-solid fa-gavel" style={{fontSize:32, color:"var(--amber)", marginBottom:14, display:"block"}}></i>
-                  <div style={{fontWeight:800, fontSize:16, color:"var(--off)", marginBottom:6}}>No active player</div>
-                  <div>Spin to select a player, then bidding controls appear here.</div>
-                </div>
-              ) : (
-                <div className="stack">
-
+              <div className="stack">
                   <div className="bid-panel">
                     <div className="bid-display">
                       <div className="bid-label">Current Bid</div>
                       <div className={`bid-value ${bidBumpKey ? "bump":""}`} key={bidBumpKey}>{fmt(currentBid)}</div>
-                      <div className="bid-sub">points {selectedTeam ? <>• selected: <strong>{selectedTeam.name}</strong></> : "• select a team below"}</div>
+                      <div className="bid-sub">points {selectedTeam ? <>? selected: <strong>{selectedTeam.name}</strong></> : "? select a team below"}</div>
                     </div>
 
                     {isAdmin ? (
@@ -1468,15 +1456,56 @@ export default function App() {
                         <div className="spread">
                           <div>
                             <div style={{fontWeight:800, fontSize:16, marginBottom:4}}><i className="fa-solid fa-circle-check" style={{color:"var(--amber)"}}></i> Sold to {lastSold?.teamName}</div>
-                            <div className="muted" style={{fontSize:13}}>Amount: <span className="mono" style={{color:"var(--amber)"}}>{fmt(lastSold?.amount||0)} pts</span> • Added to team roster and points deducted.</div>
+                            <div className="muted" style={{fontSize:13}}>Amount: <span className="mono" style={{color:"var(--amber)"}}>{fmt(lastSold?.amount||0)} pts</span> ? Added to team roster and points deducted.</div>
                           </div>
                           {isAdmin && <button className="btn btn-primary" onClick={nextSpin}><i className="fa-solid fa-forward"></i> Next Spin</button>}
                         </div>
                       </div>
                     )}
                   </div>
+              </div>
+            </div>
+          </div>
+          )}
+
+          <div className="grid-2">
+            <div className="panel panel-pad">
+              <div className="grid-2-eq">
+                <div className="panel panel-pad" style={{background:"rgba(7,43,39,.35)"}}>
+                  <div className="label">Last Sold</div>
+                  {lastSold ? (
+                    <div className="row" style={{alignItems:"center"}}>
+                      {lastSold.photo ? <img className="mini-avatar" src={lastSold.photo} alt={lastSold.name} style={{width:56,height:56,borderRadius:14}}/> : <div className="mini-avatar" style={{width:56,height:56,borderRadius:14}}>{initials(lastSold.name)}</div>}
+                      <div style={{minWidth:0}}>
+                        <div className="row-name">#{lastSold.number} {lastSold.name}</div>
+                        <div className="row-sub">{lastSold.teamName} • <span className="mono" style={{color:"var(--amber)"}}>{fmt(lastSold.amount)} pts</span></div>
+                      </div>
+                    </div>
+                  ) : <div className="muted" style={{fontSize:13}}>No sales yet.</div>}
+                  {isAdmin && lastSold && <button className="btn btn-ghost btn-sm mt-16" onClick={undoLastSale}><i className="fa-solid fa-rotate-left"></i> Undo last sale</button>}
                 </div>
-              )}
+                <div className="panel panel-pad" style={{background:"rgba(7,43,39,.35)"}}>
+                  <div className="label">Unsold Pool</div>
+                  <div className="spread">
+                    <div className="muted" style={{fontSize:13}}>{unsoldPlayers.length} player(s) waiting for re-entry</div>
+                    {isAdmin && <button className="btn btn-ghost btn-sm" onClick={requeueUnsold} disabled={!unsoldPlayers.length}><i className="fa-solid fa-recycle"></i> Re-queue all</button>}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="panel panel-pad">
+              <div className="panel-head">
+                <div>
+                  <h3 className="panel-title" style={{fontSize:24}}>Auction <span className="accent">Status</span></h3>
+                  <p className="panel-sub">Quick live overview.</p>
+                </div>
+              </div>
+              <div className="stack">
+                <div className="stat"><div className="stat-k">Current</div><div className="stat-v off" style={{fontSize:20}}>{activePlayer ? ("#"+activePlayer.number+" "+activePlayer.name) : "Waiting for spin"}</div></div>
+                <div className="stat"><div className="stat-k">Bid</div><div className="stat-v">{activePlayer ? fmt(currentBid) : "-"}</div></div>
+                <div className="stat"><div className="stat-k">Selected Team</div><div className="stat-v off" style={{fontSize:20}}>{selectedTeam ? selectedTeam.name : "-"}</div></div>
+              </div>
             </div>
           </div>
         </div>

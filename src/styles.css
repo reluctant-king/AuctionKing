@@ -531,10 +531,9 @@ textarea.field{resize:vertical; min-height:90px;}
 
 /* live auction focus layout */
 .auction-live-layout{display:grid;grid-template-columns:1fr;gap:20px;align-items:stretch}
-@media(min-width:1100px){.auction-live-layout{grid-template-columns:minmax(420px,.95fr) minmax(0,1.25fr);}}
+.auction-live-layout.single{max-width:980px;margin:0 auto}
 .auction-wheel-pane{transition:all .35s ease;min-width:0}
-.auction-wheel-pane.has-focus{opacity:.78;transform:scale(.985)}
-.auction-wheel-pane.has-focus .wheel-wrap{max-width:420px}
+.auction-focus-layout{max-width:1180px;margin:0 auto}
 .auction-focus-pane{min-width:0;position:relative}
 .focus-idle{height:100%}
 .focus-card-shell{position:relative;min-height:100%}
@@ -644,3 +643,10 @@ textarea.field{resize:vertical; min-height:90px;}
 .card-front-face .player-hero{min-height:360px;align-items:center}
 .card-front-face .player-meta{display:flex;flex-direction:column;justify-content:center}
 @media(max-width:900px){.focus-card-3d,.focus-card-3d .card-front-face,.focus-card-3d .card-back-face{min-height:420px}.sold-punch-badge{font-size:48px}.card-front-face .player-hero{min-height:unset}}
+
+.auction-focus-layout{max-width:1320px;margin:0 auto}
+.auction-focus-main{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:20px;align-items:start}
+@media(max-width:1100px){.auction-focus-main{grid-template-columns:1fr}}
+.auction-bid-center .bid-display{padding:20px}
+.auction-bid-center .bid-value{font-size:64px}
+.auction-bid-center .team-pick{min-height:92px}
