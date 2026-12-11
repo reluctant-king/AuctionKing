@@ -1,0 +1,1847 @@
+﻿<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#072B27" />
+  <title>Winter Cup 2026 â€” Player Auction & Number Picker Wheel</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Google Fonts: Passion One (Display) & Quicksand (UI) & Source Code Pro (Numbers) -->
+  <link href="https://fonts.googleapis.com/css2?family=Passion+One:wght@400;700;900&family=Quicksand:wght@400;500;600;700&family=Source+Code+Pro:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Oswald', 'sans-serif'],
+            sans: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            arena: {
+              950: '#060b16',
+              900: '#0f172a',
+              800: '#1e293b',
+              700: '#334155',
+            },
+            gold: {
+              400: '#fbbf24',
+              500: '#f59e0b',
+              600: '#d97706',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: #060b16;
+      color: #f8fafc;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Broadcast Grid Pattern Background */
+    .bg-broadcast {
+      background-color: #060b16;
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(245, 158, 11, 0.14) 0%, transparent 55%),
+        radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.08) 0%, transparent 45%),
+        linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    }
+
+    /* Glassmorphic Card */
+    .glass-card {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 12px 35px -10px rgba(0, 0, 0, 0.65);
+    }
+
+    /* 3D Player Reveal Animation */
+    @keyframes cardReveal3D {
+      0% {
+        opacity: 0;
+        transform: perspective(1000px) rotateY(-85deg) scale(0.55) translateY(30px);
+      }
+      60% {
+        opacity: 1;
+        transform: perspective(1000px) rotateY(10deg) scale(1.03) translateY(-4px);
+      }
+      82% {
+        transform: perspective(1000px) rotateY(-4deg) scale(0.99);
+      }
+      100% {
+        opacity: 1;
+        transform: perspective(1000px) rotateY(0deg) scale(1) translateY(0);
+      }
+    }
+
+    .animate-card-reveal {
+      animation: cardReveal3D 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* SOLD Stamp Slam Animation */
+    @keyframes stampSlam {
+      0% {
+        opacity: 0;
+        transform: scale(3.2) rotate(-28deg);
+      }
+      65% {
+        opacity: 1;
+        transform: scale(0.92) rotate(-14deg);
+      }
+      85% {
+        transform: scale(1.05) rotate(-16deg);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) rotate(-15deg);
+      }
+    }
+
+    .animate-stamp-slam {
+      animation: stampSlam 0.55s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+
+    /* Subtle Pulse Glow */
+    @keyframes goldGlow {
+      0%, 100% {
+        box-shadow: 0 0 20px rgba(245, 158, 11, 0.35), 0 0 40px rgba(245, 158, 11, 0.15);
+      }
+      50% {
+        box-shadow: 0 0 32px rgba(245, 158, 11, 0.6), 0 0 60px rgba(245, 158, 11, 0.28);
+      }
+    }
+
+    .btn-spin-glow {
+      animation: goldGlow 2.4s infinite ease-in-out;
+    }
+
+    /* Pointer Tick Bounce */
+    @keyframes pointerTick {
+      0% { transform: translateX(-50%) rotate(0deg); }
+      35% { transform: translateX(-50%) rotate(-18deg); }
+      100% { transform: translateX(-50%) rotate(0deg); }
+    }
+
+    .pointer-bounce {
+      animation: pointerTick 0.14s ease-out;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.45);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(245, 158, 11, 0.7);
+    }
+
+    /* Print Styles for Official PDF Summary */
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .glass-card {
+        background: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: none !important;
+        color: #0f172a !important;
+      }
+      .print-dark-text {
+        color: #0f172a !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-broadcast min-h-screen flex flex-col justify-between selection:bg-[#F2B632] selection:text-[#072B27]">
+
+  <!-- Confetti Overlay Canvas -->
+  <canvas id="confettiCanvas" class="fixed inset-0 pointer-events-none z-50"></canvas>
+
+  <!-- Toast Notification Banner (Replaces alert/confirm) -->
+  <div id="toastContainer" class="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none no-print"></div>
+
+  <!-- ===================================================================== -->
+  <!-- TOP BROADCAST HEADER                                                  -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-40 border-b border-[#F4F6F5]/10 bg-[#072B27]/90 backdrop-blur-md no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand / Event Title -->
+      <div class="flex items-center gap-3 cursor-pointer" onclick="navigateTo('home')">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#F2B632] to-orange-600 flex items-center justify-center text-[#072B27] font-display font-bold text-xl shadow-lg shadow-[#F2B632]/20">
+          <i class="fa-solid fa-trophy"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-display text-lg sm:text-xl font-bold tracking-wider uppercase text-[#F4F6F5] leading-none">
+              Winter Cup <span class="text-[#F2B632]">2026</span>
+            </h1>
+            <span class="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-red-500/20 text-red-400 border border-red-500/30">
+              <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping"></span> Live Auction
+            </span>
+          </div>
+          <p class="text-[11px] text-[#B9C9C5] font-medium">Official Player Draft & Number Picker Wheel</p>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation Pills -->
+      <nav class="hidden md:flex items-center gap-1 bg-[#0D3833]/92 p-1 rounded-xl border border-[#F4F6F5]/10">
+        <button onclick="navigateTo('home')" data-nav="home" class="nav-btn px-3.5 py-2 rounded-lg text-xs font-semibold transition-all flex items-center gap-2">
+          <i class="fa-solid fa-house"></i> Home
+        </button>
+        <button onclick="navigateTo('setup')" data-nav="setup" class="nav-btn px-3.5 py-2 rounded-lg text-xs font-semibold transition-all flex items-center gap-2">
+          <i class="fa-solid fa-sliders"></i> Setup Pool
+        </button>
+        <button onclick="navigateTo('auction')" data-nav="auction" class="nav-btn px-3.5 py-2 rounded-lg text-xs font-semibold transition-all flex items-center gap-2">
+          <i class="fa-solid fa-dharmachakra"></i> Live Wheel
+        </button>
+        <button onclick="navigateTo('summary')" data-nav="summary" class="nav-btn px-3.5 py-2 rounded-lg text-xs font-semibold transition-all flex items-center gap-2">
+          <i class="fa-solid fa-chart-simple"></i> After Auction
+        </button>
+      </nav>
+
+      <!-- Header Right Controls: Sound Toggle & Quick Stats -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0D3833] border border-[#F4F6F5]/10 text-xs">
+          <span class="text-[#B9C9C5]">Pool Left:</span>
+          <span id="headerPoolCount" class="font-bold text-[#F2B632]">12</span>
+        </div>
+        <button id="soundToggleBtn" onclick="toggleSound()" title="Toggle Wheel Sound Effects" class="w-10 h-10 rounded-xl bg-[#0D3833] hover:bg-[#12423C] border border-[#F4F6F5]/10 flex items-center justify-center text-[#D7E3E0] transition">
+          <i id="soundIcon" class="fa-solid fa-volume-high text-[#F2B632]"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN VIEWPORT CONTAINER                                               -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-24 md:pb-10">
+
+    <!-- =================================================================== -->
+    <!-- SCREEN 1: HOME / OPEN PAGE (Wireframe Page 1)                       -->
+    <!-- =================================================================== -->
+    <section id="screen-home" class="screen-section space-y-6">
+      <!-- Featured Event Hero Card ("WINTER CUP 2026") -->
+      <div class="glass-card rounded-3xl p-6 sm:p-10 relative overflow-hidden border-[#F2B632]/25">
+        <div class="absolute -right-16 -top-16 w-72 h-72 rounded-full bg-[#F2B632]/10 blur-3xl pointer-events-none"></div>
+        <div class="absolute -left-16 -bottom-16 w-72 h-72 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none"></div>
+
+        <div class="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
+          <div class="space-y-4 max-w-2xl">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F2B632]/15 border border-[#F2B632]/30 text-[#F7D06A] text-xs font-bold tracking-wider uppercase">
+              <i class="fa-solid fa-star"></i> Premier Franchise Draft Edition
+            </div>
+            <h2 class="font-display text-4xl sm:text-6xl font-bold uppercase tracking-tight text-[#F4F6F5] leading-none">
+              WINTER CUP <span class="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-[#F2B632] to-[#D99A18]">2026</span>
+            </h2>
+            <p class="text-[#D7E3E0] text-sm sm:text-base leading-relaxed">
+              Spin the interactive number picker wheel to reveal randomized player cards in real time, conduct live franchise bidding with automatic purse validation, and export official post-auction rosters.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-3 pt-2">
+              <button onclick="navigateTo('auction')" class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#F2B632] to-[#D99A18] hover:from-[#F7CB5C] hover:to-[#E8AE2A] text-[#072B27] font-extrabold text-sm sm:text-base shadow-xl shadow-[#F2B632]/25 transition transform active:scale-95 flex items-center gap-2.5">
+                <i class="fa-solid fa-play"></i> ENTER LIVE AUCTION
+              </button>
+              <button onclick="navigateTo('setup')" class="px-5 py-3.5 rounded-2xl bg-[#12423C]/90 hover:bg-[#1A4F48] text-[#F4F6F5] font-bold text-sm border border-[#F4F6F5]/10 transition flex items-center gap-2">
+                <i class="fa-solid fa-users-gear text-[#F2B632]"></i> Setup Players & Teams
+              </button>
+            </div>
+          </div>
+
+          <!-- Live Tournament Telemetry Cards -->
+          <div class="grid grid-cols-2 gap-3 sm:gap-4 w-full lg:w-auto lg:min-w-[340px]">
+            <div class="bg-[#0D3833]/92 border border-[#F4F6F5]/10 rounded-2xl p-4">
+              <div class="text-[#B9C9C5] text-xs font-semibold uppercase tracking-wider">Total Pool</div>
+              <div id="homeStatTotalPlayers" class="font-display text-3xl font-bold text-[#F4F6F5] mt-1">12</div>
+              <div class="text-[11px] text-[#F2B632] mt-1"><i class="fa-solid fa-hashtag"></i> Numbered Slots</div>
+            </div>
+            <div class="bg-[#0D3833]/92 border border-[#F4F6F5]/10 rounded-2xl p-4">
+              <div class="text-[#B9C9C5] text-xs font-semibold uppercase tracking-wider">Remaining</div>
+              <div id="homeStatRemaining" class="font-mono text-3xl font-bold text-[#F2B632] mt-1">12</div>
+              <div class="text-[11px] text-[#B9C9C5] mt-1">Ready to Spin</div>
+            </div>
+            <div class="bg-[#0D3833]/92 border border-[#F4F6F5]/10 rounded-2xl p-4">
+              <div class="text-[#B9C9C5] text-xs font-semibold uppercase tracking-wider">Franchises</div>
+              <div id="homeStatTeams" class="font-display text-3xl font-bold text-sky-400 mt-1">8</div>
+              <div class="text-[11px] text-[#B9C9C5] mt-1">Active Bidders</div>
+            </div>
+            <div class="bg-[#0D3833]/92 border border-[#F4F6F5]/10 rounded-2xl p-4">
+              <div class="text-[#B9C9C5] text-xs font-semibold uppercase tracking-wider">Players Sold</div>
+              <div id="homeStatSold" class="font-display text-3xl font-bold text-[#F2B632] mt-1">0</div>
+              <div class="text-[11px] text-[#B9C9C5] mt-1">Completed Picks</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Upcoming Events Section (Wireframe Page 1 Bottom Block) -->
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-display text-xl sm:text-2xl font-bold uppercase tracking-wide text-[#F4F6F5] flex items-center gap-2">
+            <i class="fa-solid fa-calendar-days text-[#F2B632]"></i> Upcoming Events & Rounds
+          </h3>
+          <span class="text-xs text-[#B9C9C5]">Season 2026 Schedule</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-l-emerald-500 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between text-xs mb-2">
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold uppercase">Live Now</span>
+                <span class="text-[#B9C9C5]">Round 1</span>
+              </div>
+              <h4 class="font-bold text-lg text-[#F4F6F5]">Winter Cup 2026 Mega Auction</h4>
+              <p class="text-xs text-[#B9C9C5] mt-1">Marquee & All-Rounder wheel spin draft across 8 franchises with 5,000 pts salary cap.</p>
+            </div>
+            <button onclick="navigateTo('auction')" class="w-full py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition">
+              Join Auction Floor <i class="fa-solid fa-arrow-right ml-1"></i>
+            </button>
+          </div>
+
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-l-amber-500 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between text-xs mb-2">
+                <span class="px-2.5 py-0.5 rounded-full bg-[#F2B632]/20 text-[#F7D06A] font-bold uppercase">Next Stage</span>
+                <span class="text-[#B9C9C5]">Accelerated</span>
+              </div>
+              <h4 class="font-bold text-lg text-[#F4F6F5]">Unsold Players Re-Entry Spin</h4>
+              <p class="text-xs text-[#B9C9C5] mt-1">Second-chance wheel round for skipped or unsold numbers at base valuation.</p>
+            </div>
+            <button onclick="requeueAllUnsold()" class="w-full py-2.5 rounded-xl bg-[#F2B632]/15 hover:bg-[#F2B632]/25 text-[#F7D06A] border border-[#F2B632]/30 text-xs font-bold transition">
+              Re-Queue Unsold Players
+            </button>
+          </div>
+
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-l-sky-500 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between text-xs mb-2">
+                <span class="px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-bold uppercase">Post-Draft</span>
+                <span class="text-[#B9C9C5]">Official</span>
+              </div>
+              <h4 class="font-bold text-lg text-[#F4F6F5]">Squad Rosters & Purse Audit</h4>
+              <p class="text-xs text-[#B9C9C5] mt-1">Verify remaining point balances per team and print official Winter Cup 2026 PDF.</p>
+            </div>
+            <button onclick="navigateTo('summary')" class="w-full py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs font-bold transition">
+              View After-Auction Report
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SCREEN 2: WHEEL SETUP & POOL OVERVIEW (Wireframe Pages 2 & 3)       -->
+    <!-- =================================================================== -->
+    <section id="screen-setup" class="screen-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="font-display text-2xl sm:text-3xl font-bold uppercase tracking-wide text-[#F4F6F5]">
+            Pool Setup & <span class="text-[#F2B632]">Team Purse Configuration</span>
+          </h2>
+          <p class="text-xs sm:text-sm text-[#B9C9C5]">Adjust wheel slot count (+/-), assign players to numbers, and customize team names & budgets.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="resetDemoData()" class="px-3.5 py-2 rounded-xl bg-[#12423C] hover:bg-[#1A4F48] text-[#D7E3E0] text-xs font-semibold border border-[#F4F6F5]/10 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-rotate-left text-[#F2B632]"></i> Reset Sample Data
+          </button>
+          <button onclick="navigateTo('auction')" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#F2B632] to-[#D99A18] hover:from-[#F7CB5C] hover:to-[#E8AE2A] text-[#072B27] font-extrabold text-xs sm:text-sm shadow-lg shadow-[#F2B632]/20 transition flex items-center gap-2">
+            <i class="fa-solid fa-dharmachakra"></i> ENTER AUCTION
+          </button>
+        </div>
+      </div>
+
+      <!-- Top Row: Wheel Slot Count Preview (Page 3) + Numbered Player List (Page 2) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left 5 Cols: Interactive Wheel Preview & +/- Slot Counter -->
+        <div class="lg:col-span-5 glass-card rounded-3xl p-6 flex flex-col items-center justify-between gap-5">
+          <div class="w-full flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-[#F2B632]">Wheel Preview</span>
+            <span id="setupWheelCountBadge" class="px-2.5 py-1 rounded-full bg-[#12423C] text-xs font-bold text-[#F4F6F5] border border-[#F4F6F5]/10">12 Slots</span>
+          </div>
+
+          <!-- Mini Preview Wheel Canvas -->
+          <div class="relative w-60 h-60 sm:w-64 sm:h-64 flex items-center justify-center">
+            <canvas id="setupWheelCanvas" class="w-full h-full rounded-full shadow-2xl"></canvas>
+            <div class="absolute w-10 h-10 rounded-full bg-[#072B27] border-2 border-[#F2B632] flex items-center justify-center text-[#F2B632] font-display font-bold text-xs shadow-lg">
+              WC26
+            </div>
+          </div>
+
+          <!-- +/- Count Control (Matching Sketch Page 3: "+ [Count] -") -->
+          <div class="w-full bg-[#0D3833]/92 border border-[#F4F6F5]/10 rounded-2xl p-4 flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold uppercase text-[#F4F6F5]">Player Slot Count</div>
+              <div class="text-[11px] text-[#B9C9C5]">Add or remove wheel numbers</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="adjustPlayerCount(-1)" class="w-10 h-10 rounded-xl bg-[#12423C] hover:bg-red-500/20 hover:text-red-400 border border-[#F4F6F5]/10 font-bold text-lg transition flex items-center justify-center">
+                -
+              </button>
+              <div id="setupSlotCounterDisplay" class="w-14 h-10 rounded-xl bg-[#072B27] border border-[#F2B632]/40 font-display font-bold text-xl text-[#F2B632] flex items-center justify-center">
+                12
+              </div>
+              <button onclick="adjustPlayerCount(1)" class="w-10 h-10 rounded-xl bg-[#12423C] hover:bg-emerald-500/20 hover:text-emerald-400 border border-[#F4F6F5]/10 font-bold text-lg transition flex items-center justify-center">
+                +
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Add Custom Player Form -->
+          <form onsubmit="handleAddPlayer(event)" class="w-full space-y-2.5 pt-2 border-t border-[#F4F6F5]/10">
+            <div class="text-xs font-bold uppercase tracking-wider text-[#D7E3E0]">Add Custom Player to Wheel</div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="newPlayerName" type="text" required placeholder="Player Name" class="col-span-2 sm:col-span-1 px-3 py-2 rounded-xl bg-[#072B27] border border-[#F4F6F5]/10 text-xs text-[#F4F6F5] focus:outline-none focus:border-[#F2B632]" />
+              <select id="newPlayerRole" class="col-span-2 sm:col-span-1 px-3 py-2 rounded-xl bg-[#072B27] border border-[#F4F6F5]/10 text-xs text-[#F4F6F5] focus:outline-none focus:border-[#F2B632]">
+                <option value="All-Rounder">All-Rounder</option>
+                <option value="Batsman">Batsman</option>
+                <option value="Bowler">Bowler</option>
+                <option value="Wicket-Keeper">Wicket-Keeper</option>
+                <option value="Striker">Striker</option>
+              </select>
+            </div>
+            <div class="flex gap-2">
+              <input id="newPlayerBase" type="number" min="100" step="100" value="1000" required placeholder="Base Pts" class="w-1/2 px-3 py-2 rounded-xl bg-[#072B27] border border-[#F4F6F5]/10 text-xs text-[#F4F6F5] focus:outline-none focus:border-[#F2B632]" />
+              <button type="submit" class="w-1/2 py-2 rounded-xl bg-[#F2B632] hover:bg-[#F2B632] text-[#072B27] font-bold text-xs transition">
+                <i class="fa-solid fa-plus mr-1"></i> Add Slot
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Right 7 Cols: Numbered Player Pool Table (Matching Sketch Page 2 Right List) -->
+        <div class="lg:col-span-7 glass-card rounded-3xl p-6 flex flex-col">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="font-display text-xl font-bold uppercase text-[#F4F6F5]">Numbered Player Assignment</h3>
+              <p class="text-xs text-[#B9C9C5]">Each number on the wheel corresponds to an assigned player card.</p>
+            </div>
+            <span id="setupAvailableTag" class="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-xs font-bold">
+              12 Available
+            </span>
+          </div>
+
+          <div id="setupPlayerList" class="space-y-2.5 max-h-[430px] overflow-y-auto pr-1">
+            <!-- Dynamically populated player rows -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Row: Participating Teams Grid (Matching Sketch Page 2 Bottom "Team 1 .. Team 8") -->
+      <div class="glass-card rounded-3xl p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="font-display text-xl font-bold uppercase text-[#F4F6F5]">Participating Franchises (Teams 1 â€“ 8)</h3>
+            <p class="text-xs text-[#B9C9C5]">Click any team name to edit. Default starting purse is 5,000 points per team.</p>
+          </div>
+          <button onclick="resetAllTeamBudgets()" class="self-start sm:self-auto px-3 py-1.5 rounded-lg bg-[#12423C] hover:bg-[#1A4F48] text-xs text-[#D7E3E0] border border-[#F4F6F5]/10 transition">
+            Reset All Purses to 5,000
+          </button>
+        </div>
+
+        <div id="setupTeamsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <!-- Dynamically populated 8 Team Cards -->
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SCREEN 3: LIVE AUCTION ARENA & SPINNING WHEEL (Wireframe Page 4+)   -->
+    <!-- =================================================================== -->
+    <section id="screen-auction" class="screen-section hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LEFT / CENTER STAGE (7 Cols): Spinning Wheel + Last Card & Next (?) Card -->
+        <div class="lg:col-span-7 glass-card rounded-3xl p-5 sm:p-7 flex flex-col items-center relative overflow-hidden">
+          <!-- Stage Header -->
+          <div class="w-full flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#F2B632] animate-pulse"></span>
+              <span class="font-display text-lg font-bold uppercase tracking-wider text-[#F4F6F5]">Number Picker Wheel</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="wheelRemainingBadge" class="px-3 py-1 rounded-full bg-[#F2B632]/15 border border-[#F2B632]/30 text-[#F7D06A] text-xs font-bold">
+                12 Numbers Active
+              </span>
+            </div>
+          </div>
+
+          <!-- Wheel Container with Broadcast Pointer -->
+          <div class="relative w-full max-w-[390px] aspect-square flex items-center justify-center my-2">
+            <!-- Outer Glowing Ring -->
+            <div class="absolute inset-0 rounded-full border-4 border-[#F2B632]/30 shadow-[0_0_50px_rgba(245,158,11,0.18)] pointer-events-none"></div>
+
+            <!-- Top Pointer Flapper -->
+            <div id="wheelPointer" class="absolute -top-3 left-1/2 -translate-x-1/2 z-20 drop-shadow-[0_6px_8px_rgba(0,0,0,0.8)]">
+              <svg width="38" height="46" viewBox="0 0 38 46" fill="none">
+                <path d="M19 46L2 12C2 5.37258 9.61116 0 19 0C28.3888 0 36 5.37258 36 12L19 46Z" fill="#F59E0B" stroke="#FEF3C7" stroke-width="2.5"/>
+                <circle cx="19" cy="12" r="5" fill="#0F172A"/>
+              </svg>
+            </div>
+
+            <!-- Main Interactive Wheel Canvas -->
+            <canvas id="auctionWheelCanvas" class="w-full h-full rounded-full cursor-pointer" onclick="spinWheel()"></canvas>
+
+            <!-- Center Hub Button -->
+            <button id="centerSpinHub" onclick="spinWheel()" class="absolute w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-slate-900 to-slate-950 border-4 border-[#F2B632] shadow-2xl flex flex-col items-center justify-center text-[#F2B632] hover:scale-105 active:scale-95 transition z-10">
+              <span class="font-display font-bold text-xs sm:text-sm tracking-wider uppercase leading-none">SPIN</span>
+              <span class="text-[9px] text-[#B9C9C5] uppercase mt-0.5">2026</span>
+            </button>
+          </div>
+
+          <!-- Primary SPIN WHEEL Action Button (Matching Sketch Page 4) -->
+          <div class="w-full max-w-sm mt-4">
+            <button id="mainSpinBtn" onclick="spinWheel()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-[#F2B632] via-[#F2B632] to-[#D99A18] hover:from-[#F7CB5C] hover:to-[#E8AE2A] text-[#072B27] font-display font-bold text-xl tracking-wider uppercase btn-spin-glow transition transform active:scale-95 flex items-center justify-center gap-3 disabled:opacity-40 disabled:cursor-not-allowed">
+              <i class="fa-solid fa-dharmachakra"></i>
+              <span id="mainSpinBtnText">SPIN WHEEL</span>
+            </button>
+          </div>
+
+          <!-- Bottom Dual Cards: "Last Card" & "Next Card (?)" (Directly from Wireframe Page 4) -->
+          <div class="w-full grid grid-cols-2 gap-3 sm:gap-4 mt-6 pt-5 border-t border-[#F4F6F5]/10">
+            <!-- Left Slot: Last Sold Card -->
+            <div class="bg-[#0D3833]/92 border border-[#F4F6F5]/10 rounded-2xl p-3.5 flex items-center gap-3">
+              <div id="lastCardAvatar" class="w-12 h-12 rounded-xl bg-[#12423C] border border-[#F4F6F5]/10 flex items-center justify-center text-[#93A8A3] font-display font-bold text-lg shrink-0">
+                <i class="fa-solid fa-user-check"></i>
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-[#B9C9C5]">Last Card</div>
+                <div id="lastCardName" class="text-xs sm:text-sm font-bold text-[#F4F6F5] truncate">No sales yet</div>
+                <div id="lastCardMeta" class="text-[11px] text-emerald-400 font-semibold truncate">Awaiting first pick</div>
+              </div>
+            </div>
+
+            <!-- Right Slot: Next / Mystery Card (?) -->
+            <div class="bg-[#0D3833]/92 border border-[#F2B632]/25 rounded-2xl p-3.5 flex items-center gap-3">
+              <div id="nextCardBadge" class="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-500/20 to-[#D99A18]/20 border border-[#F2B632]/40 flex items-center justify-center text-[#F2B632] font-display font-bold text-2xl shrink-0">
+                ?
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-[#F2B632]">Next Card</div>
+                <div id="nextCardStatus" class="text-xs sm:text-sm font-bold text-[#F4F6F5] truncate">Mystery Pick</div>
+                <div id="nextCardSub" class="text-[11px] text-[#B9C9C5] truncate">Spin wheel to reveal</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT STAGE (5 Cols): Animated Player Card Reveal & Live Auction Console -->
+        <div class="lg:col-span-5 space-y-5">
+
+          <!-- STATE A: IDLE / WAITING FOR SPIN -->
+          <div id="auctionIdlePanel" class="glass-card rounded-3xl p-6 sm:p-8 text-center space-y-4 border-dashed border-2 border-[#F4F6F5]/15">
+            <div class="w-16 h-16 rounded-2xl bg-[#F2B632]/10 border border-[#F2B632]/30 text-[#F2B632] flex items-center justify-center text-2xl mx-auto">
+              <i class="fa-solid fa-wand-magic-sparkles"></i>
+            </div>
+            <h3 class="font-display text-2xl font-bold uppercase text-[#F4F6F5]">Ready For Next Spin</h3>
+            <p class="text-xs sm:text-sm text-[#B9C9C5] leading-relaxed">
+              Click <span class="text-[#F2B632] font-bold">SPIN WHEEL</span> to randomly select a number. The assigned player card will animate onto the auction podium for live team bidding.
+            </p>
+            <div class="pt-2">
+              <div class="text-[11px] uppercase tracking-wider text-[#93A8A3] font-bold mb-2">Live Franchise Purses</div>
+              <div id="idleMiniPurseList" class="grid grid-cols-2 gap-2 text-left">
+                <!-- Mini purse status pills -->
+              </div>
+            </div>
+          </div>
+
+          <!-- STATE B: ACTIVE PLAYER REVEAL & BIDDING CONSOLE (Wireframe Flow Screens 2 & 3) -->
+          <div id="auctionActivePanel" class="hidden glass-card rounded-3xl p-5 sm:p-6 space-y-5 border-[#F2B632]/40 relative overflow-hidden">
+            <!-- Top Badge -->
+            <div class="flex items-center justify-between">
+              <span class="px-3 py-1 rounded-full bg-[#F2B632]/20 border border-[#F2B632]/40 text-[#F7D06A] text-xs font-extrabold uppercase tracking-wider">
+                <i class="fa-solid fa-gavel mr-1"></i> On The Block
+              </span>
+              <span id="activeSlotPill" class="font-display text-sm font-bold text-[#D7E3E0]">
+                Slot #01
+              </span>
+            </div>
+
+            <!-- ANIMATED 3D PLAYER CARD -->
+            <div id="revealedPlayerCard" class="relative rounded-2xl bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 border-2 border-[#F2B632]/60 p-5 shadow-2xl overflow-hidden">
+              <!-- Decorative Corner Glow -->
+              <div class="absolute -right-10 -top-10 w-36 h-36 rounded-full bg-[#F2B632]/20 blur-2xl pointer-events-none"></div>
+
+              <!-- SOLD STAMP OVERLAY (Hidden until SOLD clicked) -->
+              <div id="soldStampOverlay" class="hidden absolute inset-0 z-30 bg-[#072B27]/60 backdrop-blur-[2px] flex items-center justify-center pointer-events-none">
+                <div class="animate-stamp-slam border-4 border-emerald-400 bg-emerald-950/90 text-emerald-400 px-6 py-2 rounded-xl shadow-[0_0_30px_rgba(16,185,129,0.6)]">
+                  <div class="font-display text-4xl sm:text-5xl font-bold tracking-widest uppercase">SOLD!</div>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-4">
+                <!-- Player Number & Avatar Badge -->
+                <div class="relative shrink-0">
+                  <div id="cardPlayerAvatar" class="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#F2B632] to-orange-600 flex items-center justify-center text-[#072B27] font-display font-bold text-3xl shadow-lg">
+                    VK
+                  </div>
+                  <div id="cardPlayerNumber" class="absolute -top-2 -left-2 w-8 h-8 rounded-lg bg-[#072B27] border-2 border-[#F2B632] text-[#F2B632] font-display font-bold text-sm flex items-center justify-center shadow">
+                    #1
+                  </div>
+                </div>
+
+                <!-- Player Info -->
+                <div class="min-w-0 flex-1">
+                  <div id="cardPlayerRole" class="inline-block px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[10px] font-bold uppercase tracking-wider mb-1">
+                    All-Rounder
+                  </div>
+                  <h3 id="cardPlayerName" class="font-display text-2xl sm:text-3xl font-bold text-[#F4F6F5] uppercase truncate leading-tight">
+                    Player Name
+                  </h3>
+                  <div class="flex items-center gap-3 mt-1.5 text-xs text-[#D7E3E0]">
+                    <span>Base: <strong id="cardPlayerBase" class="text-[#F2B632]">1000 pts</strong></span>
+                    <span>â€¢</span>
+                    <span id="cardPlayerRating" class="text-emerald-400 font-semibold">â˜… 9.2 Rating</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- BIDDING CONTROLS (When Not Yet Sold) -->
+            <div id="biddingControlsBlock" class="space-y-4">
+              <!-- Current Bid Display -->
+              <div class="bg-[#072B27]/90 border border-[#F4F6F5]/10 rounded-2xl p-4 flex items-center justify-between">
+                <div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-[#B9C9C5]">Current Bid Amount</div>
+                  <div class="flex items-baseline gap-1.5 mt-0.5">
+                    <span id="currentBidDisplay" class="font-display text-3xl sm:text-4xl font-bold text-[#F2B632]">1,000</span>
+                    <span class="text-xs font-bold text-[#B9C9C5] uppercase">PTS</span>
+                  </div>
+                </div>
+                <button onclick="resetCurrentBid()" class="px-2.5 py-1.5 rounded-lg bg-[#12423C] hover:bg-[#1A4F48] text-[11px] font-semibold text-[#D7E3E0] transition">
+                  Reset Base
+                </button>
+              </div>
+
+              <!-- Add Count Increment Buttons (Wireframe: "Add count 500" + extra quick steps) -->
+              <div>
+                <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#B9C9C5] mb-2">
+                  <span>Quick Bid Increment</span>
+                  <span class="text-[#F2B632]">Add Count</span>
+                </div>
+                <div class="grid grid-cols-4 gap-2">
+                  <button onclick="incrementBid(100)" class="py-2.5 rounded-xl bg-[#12423C] hover:bg-[#F2B632]/20 hover:text-[#F7D06A] border border-[#F4F6F5]/10 font-display font-bold text-sm transition active:scale-95">
+                    +100
+                  </button>
+                  <button onclick="incrementBid(250)" class="py-2.5 rounded-xl bg-[#12423C] hover:bg-[#F2B632]/20 hover:text-[#F7D06A] border border-[#F4F6F5]/10 font-display font-bold text-sm transition active:scale-95">
+                    +250
+                  </button>
+                  <button onclick="incrementBid(500)" class="py-2.5 rounded-xl bg-[#F2B632]/20 hover:bg-[#F2B632]/30 text-[#F7D06A] border border-[#F2B632]/40 font-display font-bold text-sm transition active:scale-95">
+                    +500
+                  </button>
+                  <button onclick="incrementBid(1000)" class="py-2.5 rounded-xl bg-[#12423C] hover:bg-[#F2B632]/20 hover:text-[#F7D06A] border border-[#F4F6F5]/10 font-display font-bold text-sm transition active:scale-95">
+                    +1000
+                  </button>
+                </div>
+              </div>
+
+              <!-- Sold To: Team Selector with Live Purse Validation -->
+              <div>
+                <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#B9C9C5] mb-2">
+                  <span>Sold To (Select Franchise)</span>
+                  <span id="selectedTeamPurseHint" class="text-emerald-400">Select a team</span>
+                </div>
+                <div id="bidTeamSelectorGrid" class="grid grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
+                  <!-- Team buttons with remaining points -->
+                </div>
+              </div>
+
+              <!-- Action Buttons: MARK SOLD & UNSOLD -->
+              <div class="grid grid-cols-3 gap-2.5 pt-1">
+                <button onclick="markPlayerUnsold()" class="col-span-1 py-3.5 rounded-xl bg-[#12423C] hover:bg-red-500/20 hover:text-red-300 border border-[#F4F6F5]/10 font-bold text-xs uppercase tracking-wider transition">
+                  Unsold
+                </button>
+                <button id="confirmSoldBtn" onclick="confirmPlayerSold()" class="col-span-2 py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-[#072B27] font-display font-bold text-lg uppercase tracking-wider shadow-lg shadow-emerald-500/25 transition transform active:scale-95 flex items-center justify-center gap-2">
+                  <i class="fa-solid fa-gavel"></i> MARK SOLD
+                </button>
+              </div>
+            </div>
+
+            <!-- POST-SALE SUMMARY & "SPIN NEXT" BUTTON (Wireframe Flow Screen 3) -->
+            <div id="soldConfirmationBlock" class="hidden space-y-4 pt-1">
+              <div class="bg-emerald-500/15 border border-emerald-500/35 rounded-2xl p-4 space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-[#D7E3E0] font-semibold">Final Sold Amount:</span>
+                  <span id="soldSummaryAmount" class="font-display text-xl font-bold text-emerald-400">5,000 PTS</span>
+                </div>
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-[#D7E3E0] font-semibold">Sold To Franchise:</span>
+                  <span id="soldSummaryTeam" class="font-bold text-[#F4F6F5]">Team 1</span>
+                </div>
+                <div class="flex items-center justify-between text-xs pt-1 border-t border-emerald-500/20">
+                  <span class="text-[#B9C9C5]">Remaining Team Balance:</span>
+                  <span id="soldSummaryBalance" class="font-bold text-[#F7D06A]">0 PTS</span>
+                </div>
+              </div>
+
+              <button onclick="spinNextAfterSale()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-[#F2B632] to-[#D99A18] hover:from-[#F7CB5C] hover:to-[#E8AE2A] text-[#072B27] font-display font-bold text-xl uppercase tracking-wider shadow-xl shadow-[#F2B632]/25 transition transform active:scale-95 flex items-center justify-center gap-2">
+                <i class="fa-solid fa-forward"></i> SPIN NEXT
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SCREEN 4: AFTER AUCTION SUMMARY (Wireframe Page "After Auction")    -->
+    <!-- =================================================================== -->
+    <section id="screen-summary" class="screen-section hidden space-y-6">
+      <!-- Top Header & Export Actions -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="font-display text-2xl sm:text-3xl font-bold uppercase tracking-wide text-[#F4F6F5] print-dark-text">
+            After Auction â€” <span class="text-[#F2B632]">Official Rosters & Balances</span>
+          </h2>
+          <p class="text-xs sm:text-sm text-[#B9C9C5]">Filter acquired squads by team name, inspect remaining point balances, and export PDF/CSV.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <button onclick="exportAuctionCSV()" class="px-4 py-2.5 rounded-xl bg-[#12423C] hover:bg-[#1A4F48] text-[#F4F6F5] text-xs font-bold border border-[#F4F6F5]/10 transition flex items-center gap-2">
+            <i class="fa-solid fa-file-csv text-emerald-400"></i> Export CSV
+          </button>
+          <button onclick="window.print()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#F2B632] to-[#D99A18] hover:from-[#F7CB5C] hover:to-[#E8AE2A] text-[#072B27] text-xs font-extrabold shadow-lg shadow-[#F2B632]/20 transition flex items-center gap-2">
+            <i class="fa-solid fa-print"></i> Print / Save PDF
+          </button>
+        </div>
+      </div>
+
+      <!-- Two-Column Layout Matching Sketch "After Auction" (Left: Team Rosters Grid, Right: Point Balance Left) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- LEFT 7 COLS: Team Roster Cards with "Sort / Filter Team Name" -->
+        <div class="lg:col-span-7 glass-card rounded-3xl p-6 space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#F4F6F5]/10">
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-users text-[#F2B632]"></i>
+              <h3 class="font-display text-xl font-bold uppercase text-[#F4F6F5] print-dark-text">Acquired Squads</h3>
+            </div>
+
+            <!-- Sort / Filter by Team Name Dropdown (Directly from Sketch) -->
+            <div class="flex items-center gap-2 no-print">
+              <label for="summaryTeamFilter" class="text-xs font-bold text-[#B9C9C5] uppercase">Sort / Filter:</label>
+              <select id="summaryTeamFilter" onchange="renderSummaryScreen()" class="px-3 py-2 rounded-xl bg-[#072B27] border border-[#F4F6F5]/15 text-xs font-bold text-[#F2B632] focus:outline-none focus:border-[#F2B632]">
+                <option value="ALL">All Teams (Grouped)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Grid of Acquired Player Cards -->
+          <div id="summaryRosterContainer" class="space-y-5">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- RIGHT 5 COLS: "Point Balance Left" Leaderboard Table (Directly from Sketch) -->
+        <div class="lg:col-span-5 glass-card rounded-3xl p-6 space-y-4">
+          <div class="flex items-center justify-between pb-3 border-b border-[#F4F6F5]/10">
+            <div>
+              <h3 class="font-display text-xl font-bold uppercase text-[#F4F6F5] print-dark-text">Point Balance Left</h3>
+              <p class="text-xs text-[#B9C9C5]">Remaining franchise purse out of 5,000 pts</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-bold">
+              5,000 Cap
+            </span>
+          </div>
+
+          <!-- Column Headers matching sketch: "Team Name" | "Balance" -->
+          <div class="grid grid-cols-12 text-[11px] font-bold uppercase tracking-wider text-[#B9C9C5] px-3">
+            <div class="col-span-7">Team Name</div>
+            <div class="col-span-5 text-right">Points Left</div>
+          </div>
+
+          <div id="summaryBalancesList" class="space-y-2.5">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MOBILE BOTTOM NAVIGATION BAR (Matches Wireframe Footer Icons)         -->
+  <!-- ===================================================================== -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#072B27]/95 backdrop-blur-lg border-t border-[#F4F6F5]/10 px-2 py-2 grid grid-cols-4 gap-1 no-print">
+    <button onclick="navigateTo('home')" data-nav="home" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold">
+      <i class="fa-solid fa-house text-base mb-0.5"></i>
+      <span>Home</span>
+    </button>
+    <button onclick="navigateTo('setup')" data-nav="setup" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold">
+      <i class="fa-solid fa-sliders text-base mb-0.5"></i>
+      <span>Setup</span>
+    </button>
+    <button onclick="navigateTo('auction')" data-nav="auction" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold">
+      <i class="fa-solid fa-dharmachakra text-base mb-0.5"></i>
+      <span>Spin</span>
+    </button>
+    <button onclick="navigateTo('summary')" data-nav="summary" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold">
+      <i class="fa-solid fa-trophy text-base mb-0.5"></i>
+      <span>Teams</span>
+    </button>
+  </nav>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION JAVASCRIPT & PHYSICS ENGINE                               -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. INITIAL DATA & STATE MANAGEMENT
+    // =========================================================================
+    const DEFAULT_PURSE = 5000;
+
+    const INITIAL_PLAYERS = [
+      { id: 1, number: 1, name: "Virat Sharma", role: "Batsman", basePrice: 1000, rating: "9.6", status: "available", soldTo: null, soldAmount: 0 },
+      { id: 2, number: 2, name: "Arjun Nair", role: "All-Rounder", basePrice: 1000, rating: "9.4", status: "available", soldTo: null, soldAmount: 0 },
+      { id: 3, number: 3, name: "Rohan Verma", role: "Bowler", basePrice: 800, rating: "9.1", status: "available", soldTo: null, soldAmount: 0 },
+      { id: 4, number: 4, name: "Karthik Menon", role: "Wicket-Keeper", basePrice: 1000, rating: "9.3", status: "available", soldTo: null, soldAmount: 0 },
+      { id: 5, number: 5, name: "Devansh Patel", role: "All-Rounder", basePrice: 1000, rating: "9.5", status: "available", soldTo: null, soldAmount: 0 },
+      { id: 6, number: 6, name: "Siddharth Rao", role: "Batsman", basePrice: 800, rating: "8.9", status: "available", soldTo: null, soldAmount: 0 },
+      { id: 7, number: 7, name: "Nikhil Das", role: "Bowler", basePrice: 1000, rating: "9.2", status: "available", soldTo: null, soldAmount: 0 },
+      { id: 8, number: 8, name: "Kabir Khan", role: "Striker", basePrice: 1000, rating: "9.4", status: "available", soldTo: null, soldAmount: 0 },
+      { id: 9, number: 9, name: "Pranav Joshi", role: "All-Rounder", basePrice: 800, rating: "8.8", status: "available", soldTo: null, soldAmount: 0 },
+      { id: 10, number: 10, name: "Aditya Pillai", role: "Batsman", basePrice: 1000, rating: "9.1", status: "available", soldTo: null, soldAmount: 0 },
+      { id: 11, number: 11, name: "Harsha Reddy", role: "Bowler", basePrice: 800, rating: "9.0", status: "available", soldTo: null, soldAmount: 0 },
+      { id: 12, number: 12, name: "Zayd Siddiqui", role: "All-Rounder", basePrice: 1000, rating: "9.3", status: "available", soldTo: null, soldAmount: 0 }
+    ];
+
+    const INITIAL_TEAMS = [
+      { id: "t1", name: "Royal Strikers", initialPurse: 5000, balance: 5000, color: "#f59e0b" },
+      { id: "t2", name: "Frost Titans", initialPurse: 5000, balance: 5000, color: "#38bdf8" },
+      { id: "t3", name: "Blaze Warriors", initialPurse: 5000, balance: 5000, color: "#f43f5e" },
+      { id: "t4", name: "Emerald Knights", initialPurse: 5000, balance: 5000, color: "#10b981" },
+      { id: "t5", name: "Thunder Wolves", initialPurse: 5000, balance: 5000, color: "#a855f7" },
+      { id: "t6", name: "Apex Falcons", initialPurse: 5000, balance: 5000, color: "#fb923c" },
+      { id: "t7", name: "Glacier Kings", initialPurse: 5000, balance: 5000, color: "#2dd4bf" },
+      { id: "t8", name: "Spartan United", initialPurse: 5000, balance: 5000, color: "#818cf8" }
+    ];
+
+    const WEDGE_PALETTE = [
+      "#1e293b", "#0f172a", "#334155", "#172554",
+      "#1e1b4b", "#31102f", "#064e3b", "#3f2e10"
+    ];
+
+    let appState = {
+      currentScreen: "home",
+      players: JSON.parse(JSON.stringify(INITIAL_PLAYERS)),
+      teams: JSON.parse(JSON.stringify(INITIAL_TEAMS)),
+      wheelRotation: 0, // radians
+      isSpinning: false,
+      activePlayerId: null,
+      currentBid: 1000,
+      selectedTeamId: null,
+      saleConfirmed: false,
+      lastSoldInfo: null, // { playerName, number, amount, teamName }
+      soundEnabled: true
+    };
+
+    // =========================================================================
+    // 2. WEB AUDIO API SOUND EFFECTS (Wheel Ticks, Reveal Chime, SOLD Fanfare)
+    // =========================================================================
+    let audioCtx = null;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+    }
+
+    function playTickSound() {
+      if (!appState.soundEnabled) return;
+      try {
+        initAudio();
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(680, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(220, audioCtx.currentTime + 0.045);
+        gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.045);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.05);
+      } catch (e) {}
+    }
+
+    function playRevealSound() {
+      if (!appState.soundEnabled) return;
+      try {
+        initAudio();
+        if (!audioCtx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.50];
+        notes.forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime + idx * 0.07);
+          gain.gain.setValueAtTime(0.15, audioCtx.currentTime + idx * 0.07);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + idx * 0.07 + 0.35);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(audioCtx.currentTime + idx * 0.07);
+          osc.stop(audioCtx.currentTime + idx * 0.07 + 0.36);
+        });
+      } catch (e) {}
+    }
+
+    function playSoldFanfare() {
+      if (!appState.soundEnabled) return;
+      try {
+        initAudio();
+        if (!audioCtx) return;
+        const chord = [440, 554.37, 659.25, 880];
+        chord.forEach((freq) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          gain.gain.setValueAtTime(0.16, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.65);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.66);
+        });
+      } catch (e) {}
+    }
+
+    function toggleSound() {
+      appState.soundEnabled = !appState.soundEnabled;
+      const icon = document.getElementById("soundIcon");
+      if (appState.soundEnabled) {
+        icon.className = "fa-solid fa-volume-high text-[#F2B632]";
+        showToast("Sound effects enabled", "info");
+      } else {
+        icon.className = "fa-solid fa-volume-xmark text-[#93A8A3]";
+        showToast("Sound effects muted", "info");
+      }
+    }
+
+    // =========================================================================
+    // 3. TOAST NOTIFICATIONS (Non-blocking UI feedback)
+    // =========================================================================
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toastContainer");
+      const toast = document.createElement("div");
+
+      const styles = {
+        info: 'border-[#F2B632]/40 bg-[#0D3833]/95 text-[#F4F6F5]',
+        success: 'border-emerald-500/50 bg-emerald-950/95 text-emerald-200',
+        error: 'border-red-500/50 bg-red-950/95 text-red-200'
+      };
+      const icons = {
+        info: "fa-circle-info text-[#F2B632]",
+        success: 'fa-circle-check text-emerald-400',
+        error: 'fa-triangle-exclamation text-red-400'
+      };
+
+      toast.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-2xl backdrop-blur-md flex items-center gap-3 text-xs font-semibold transition-all duration-300 transform translate-x-0 ${styles[type] || styles.info}`;
+      toast.innerHTML = `
+        <i class="fa-solid ${icons[type] || icons.info} text-base"></i>
+        <span class="flex-1">${message}</span>
+      `;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transform = "translateX(20px)";
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // 4. NAVIGATION & SCREEN ROUTER
+    // =========================================================================
+    function navigateTo(screenName) {
+      if (appState.isSpinning) {
+        showToast("Wait for the wheel spin to complete!", "info");
+        return;
+      }
+
+      appState.currentScreen = screenName;
+
+      // Toggle sections
+      document.querySelectorAll(".screen-section").forEach(sec => sec.classList.add("hidden"));
+      const activeSec = document.getElementById(`screen-${screenName}`);
+      if (activeSec) activeSec.classList.remove("hidden");
+
+      // Update nav button highlights
+      document.querySelectorAll(".nav-btn").forEach(btn => {
+        const isMatch = btn.getAttribute("data-nav") === screenName;
+        if (isMatch) {
+          btn.classList.add('bg-[#F2B632]', 'text-[#072B27]', 'font-bold', 'shadow');
+          btn.classList.remove("text-[#B9C9C5]", "hover:text-[#F4F6F5]");
+        } else {
+          btn.classList.remove('bg-[#F2B632]', 'text-[#072B27]', 'font-bold', 'shadow');
+          btn.classList.add("text-[#B9C9C5]", "hover:text-[#F4F6F5]");
+        }
+      });
+
+      refreshAllUI();
+    }
+
+    // =========================================================================
+    // 5. WHEEL RENDERING ENGINE (HTML5 Canvas High-DPI)
+    // =========================================================================
+    function drawWheelCanvas(canvasId, slots, rotationAngle) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const size = Math.max(rect.width, 220);
+
+      canvas.width = size * dpr;
+      canvas.height = size * dpr;
+
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const cx = size / 2;
+      const cy = size / 2;
+      const radius = size / 2 - 6;
+
+      ctx.clearRect(0, 0, size, size);
+
+      if (slots.length === 0) {
+        // Empty Wheel State
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#0f172a";
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#334155";
+        ctx.stroke();
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "bold 14px 'Plus Jakarta Sans', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("ALL PLAYERS AUCTIONED", cx, cy - 10);
+        ctx.font = "12px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillStyle = "#f59e0b";
+        ctx.fillText("Check After-Auction Summary", cx, cy + 12);
+        return;
+      }
+
+      const arc = (Math.PI * 2) / slots.length;
+
+      slots.forEach((player, i) => {
+        const startAngle = rotationAngle + i * arc;
+        const endAngle = startAngle + arc;
+
+        // Wedge Fill
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, radius, startAngle, endAngle);
+        ctx.closePath();
+
+        // Alternating rich broadcast colors with gold accent on even/odd
+        if (i % 2 === 0) {
+          ctx.fillStyle = "#1e293b";
+        } else {
+          ctx.fillStyle = "#0f172a";
+        }
+        if (slots.length % 2 === 1 && i === slots.length - 1) {
+          ctx.fillStyle = "#27354f";
+        }
+        ctx.fill();
+
+        // Wedge Gold Divider Line
+        ctx.lineWidth = 1.75;
+        ctx.strokeStyle = "rgba(245, 158, 11, 0.45)";
+        ctx.stroke();
+
+        // Outer Rim Colored Band
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius - 5, startAngle + 0.015, endAngle - 0.015);
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = i % 2 === 0 ? "#f59e0b" : "#10b981";
+        ctx.stroke();
+
+        // Draw Number & Initials inside Wedge
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(startAngle + arc / 2);
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+
+        // Number Label
+        ctx.fillStyle = "#ffffff";
+        const fontSize = slots.length > 16 ? 13 : slots.length > 10 ? 16 : 19;
+        ctx.font = `700 ${fontSize}px 'Oswald', sans-serif`;
+        ctx.fillText(`#${player.number}`, radius - 22, 0);
+
+        // Subtle player first name on larger wedges
+        if (slots.length <= 14 && size >= 280) {
+          ctx.fillStyle = "rgba(248, 250, 252, 0.65)";
+          ctx.font = "600 10px 'Plus Jakarta Sans', sans-serif";
+          const shortName = player.name.split(" ")[0];
+          ctx.fillText(shortName, radius - 54, 0);
+        }
+
+        ctx.restore();
+      });
+
+      // Outer Metallic Rim
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#f59e0b";
+      ctx.stroke();
+    }
+
+    // =========================================================================
+    // 6. SPINNING WHEEL PHYSICS & RANDOM NUMBER SELECTION
+    // =========================================================================
+    function getAvailablePlayers() {
+      return appState.players.filter(p => p.status === "available");
+    }
+
+    function spinWheel() {
+      const available = getAvailablePlayers();
+      if (available.length === 0) {
+        showToast("No available numbers left! Re-queue unsold players or view summary.", "info");
+        return;
+      }
+      if (appState.isSpinning) return;
+
+      // If a player is currently on the block and not yet resolved, prompt user
+      if (appState.activePlayerId !== null && !appState.saleConfirmed) {
+        showToast("Complete bidding (Mark Sold or Unsold) for the current player first!", "error");
+        return;
+      }
+
+      initAudio();
+      appState.isSpinning = true;
+      appState.activePlayerId = null;
+      appState.saleConfirmed = false;
+
+      // Hide active panel & show idle state during spin
+      document.getElementById("auctionActivePanel").classList.add("hidden");
+      document.getElementById("auctionIdlePanel").classList.remove("hidden");
+      document.getElementById("mainSpinBtn").disabled = true;
+      document.getElementById("mainSpinBtnText").textContent = "SPINNING...";
+      document.getElementById("nextCardBadge").textContent = "?";
+      document.getElementById("nextCardStatus").textContent = "Spinning Wheel...";
+
+      // Pick random target index among available slots
+      const chosenIndex = Math.floor(Math.random() * available.length);
+      const chosenPlayer = available[chosenIndex];
+
+      // Pointer is at TOP (-Math.PI / 2 radians)
+      const arc = (Math.PI * 2) / available.length;
+      const pointerAngle = -Math.PI / 2;
+
+      // Center of chosenIndex wedge should align with pointerAngle
+      // Add slight natural offset inside the wedge (+/- 25% of arc)
+      const jitter = (Math.random() - 0.5) * (arc * 0.45);
+      const targetAngleNormalized = pointerAngle - (chosenIndex + 0.5) * arc + jitter;
+
+      const currentMod = appState.wheelRotation % (Math.PI * 2);
+      let delta = targetAngleNormalized - currentMod;
+      while (delta < 0) delta += Math.PI * 2;
+
+      // Spin 6 to 8 full rotations for dramatic sports broadcast feel
+      const extraSpins = (6 + Math.floor(Math.random() * 3)) * Math.PI * 2;
+      const totalRotation = delta + extraSpins;
+
+      const startRotation = appState.wheelRotation;
+      const duration = 4200; // 4.2 seconds
+      const startTime = performance.now();
+      let lastWedgeCrossed = -1;
+
+      function animateSpin(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+
+        // Quintic ease-out deceleration
+        const easeOut = 1 - Math.pow(1 - progress, 5);
+        appState.wheelRotation = startRotation + totalRotation * easeOut;
+
+        // Detect wedge boundary crossings for tick sound & pointer bounce
+        const normalizedAngle = ((pointerAngle - appState.wheelRotation) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+        const currentWedge = Math.floor(normalizedAngle / arc);
+        if (currentWedge !== lastWedgeCrossed) {
+          lastWedgeCrossed = currentWedge;
+          playTickSound();
+          const ptr = document.getElementById("wheelPointer");
+          ptr.classList.remove("pointer-bounce");
+          void ptr.offsetWidth;
+          ptr.classList.add("pointer-bounce");
+        }
+
+        drawWheelCanvas("auctionWheelCanvas", available, appState.wheelRotation);
+
+        if (progress < 1) {
+          requestAnimationFrame(animateSpin);
+        } else {
+          // Spin Complete!
+          appState.isSpinning = false;
+          document.getElementById("mainSpinBtn").disabled = false;
+          document.getElementById("mainSpinBtnText").textContent = "SPIN WHEEL";
+          onNumberSelected(chosenPlayer);
+        }
+      }
+
+      requestAnimationFrame(animateSpin);
+    }
+
+    // =========================================================================
+    // 7. ANIMATED PLAYER CARD REVEAL & BIDDING LOGIC
+    // =========================================================================
+    function onNumberSelected(player) {
+      appState.activePlayerId = player.id;
+      appState.currentBid = player.basePrice;
+      appState.selectedTeamId = null;
+      appState.saleConfirmed = false;
+
+      playRevealSound();
+
+      // Update "Next Card" indicator on wheel stage
+      document.getElementById("nextCardBadge").textContent = `#${player.number}`;
+      document.getElementById("nextCardStatus").textContent = player.name;
+      document.getElementById("nextCardSub").textContent = `${player.role} â€¢ Base ${player.basePrice}`;
+
+      // Switch right panel to Active Bidding Stage
+      document.getElementById("auctionIdlePanel").classList.add("hidden");
+      const activePanel = document.getElementById("auctionActivePanel");
+      activePanel.classList.remove("hidden");
+
+      // Trigger 3D Card Reveal Animation
+      const card = document.getElementById("revealedPlayerCard");
+      card.classList.remove("animate-card-reveal");
+      void card.offsetWidth;
+      card.classList.add("animate-card-reveal");
+
+      // Hide SOLD stamp & post-sale summary; show bidding controls
+      document.getElementById("soldStampOverlay").classList.add("hidden");
+      document.getElementById("biddingControlsBlock").classList.remove("hidden");
+      document.getElementById("soldConfirmationBlock").classList.add("hidden");
+
+      // Populate Card Data
+      const initials = player.name.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase();
+      document.getElementById("activeSlotPill").textContent = `Wheel Slot #${player.number}`;
+      document.getElementById("cardPlayerNumber").textContent = `#${player.number}`;
+      document.getElementById("cardPlayerAvatar").textContent = initials;
+      document.getElementById("cardPlayerRole").textContent = player.role;
+      document.getElementById("cardPlayerName").textContent = player.name;
+      document.getElementById("cardPlayerBase").textContent = `${player.basePrice.toLocaleString()} pts`;
+      document.getElementById("cardPlayerRating").textContent = `â˜… ${player.rating} Rating`;
+
+      updateBiddingUI();
+      showToast(`Number #${player.number} selected: ${player.name}!`, "info");
+    }
+
+    function incrementBid(amount) {
+      const player = appState.players.find(p => p.id === appState.activePlayerId);
+      if (!player || appState.saleConfirmed) return;
+
+      const nextBid = appState.currentBid + amount;
+      const maxTeamPurse = Math.max(...appState.teams.map(t => t.balance));
+
+      if (nextBid > maxTeamPurse) {
+        showToast(`No franchise has enough purse for ${nextBid.toLocaleString()} pts!`, "error");
+        return;
+      }
+
+      appState.currentBid = nextBid;
+
+      // If currently selected team can no longer afford the raised bid, deselect them
+      if (appState.selectedTeamId) {
+        const selTeam = appState.teams.find(t => t.id === appState.selectedTeamId);
+        if (selTeam && selTeam.balance < appState.currentBid) {
+          appState.selectedTeamId = null;
+        }
+      }
+
+      updateBiddingUI();
+    }
+
+    function resetCurrentBid() {
+      const player = appState.players.find(p => p.id === appState.activePlayerId);
+      if (!player || appState.saleConfirmed) return;
+      appState.currentBid = player.basePrice;
+      updateBiddingUI();
+    }
+
+    function selectBiddingTeam(teamId) {
+      const team = appState.teams.find(t => t.id === teamId);
+      if (!team) return;
+      if (team.balance < appState.currentBid) {
+        showToast(`${team.name} only has ${team.balance.toLocaleString()} pts left!`, "error");
+        return;
+      }
+      appState.selectedTeamId = teamId;
+      updateBiddingUI();
+    }
+
+    function updateBiddingUI() {
+      document.getElementById("currentBidDisplay").textContent = appState.currentBid.toLocaleString();
+
+      const hintEl = document.getElementById("selectedTeamPurseHint");
+      const selectedTeam = appState.teams.find(t => t.id === appState.selectedTeamId);
+      if (selectedTeam) {
+        hintEl.textContent = `${selectedTeam.name} (${selectedTeam.balance.toLocaleString()} pts)`;
+        hintEl.className = "text-[#F2B632] font-bold";
+      } else {
+        hintEl.textContent = "Choose winning team";
+        hintEl.className = "text-[#F2B632]";
+      }
+
+      // Render Team Selection Buttons
+      const grid = document.getElementById("bidTeamSelectorGrid");
+      grid.innerHTML = appState.teams.map(team => {
+        const canAfford = team.balance >= appState.currentBid;
+        const isSelected = appState.selectedTeamId === team.id;
+
+        let btnClass = "p-2.5 rounded-xl border text-left transition flex items-center justify-between ";
+        if (!canAfford) {
+          btnClass += "bg-[#072B27]/50 border-[#F4F6F5]/5 opacity-40 cursor-not-allowed";
+        } else if (isSelected) {
+          btnClass += "bg-emerald-500/20 border-emerald-400 ring-1 ring-emerald-400 text-[#F4F6F5]";
+        } else {
+          btnClass += "bg-[#0D3833] hover:bg-[#12423C] border-[#F4F6F5]/10 text-[#E8EEEC] cursor-pointer";
+        }
+
+        return `
+          <button type="button" onclick="selectBiddingTeam('${team.id}')" ${!canAfford ? "disabled" : ""} class="${btnClass}">
+            <div class="min-w-0 pr-1">
+              <div class="text-xs font-bold truncate">${team.name}</div>
+              <div class="text-[10px] ${canAfford ? 'text-emerald-400' : 'text-red-400'} font-semibold">
+                ${team.balance.toLocaleString()} pts
+              </div>
+            </div>
+            ${isSelected ? '<i class="fa-solid fa-circle-check text-emerald-400 text-sm shrink-0"></i>' : ''}
+          </button>
+        `;
+      }).join("");
+    }
+
+    function confirmPlayerSold() {
+      const player = appState.players.find(p => p.id === appState.activePlayerId);
+      if (!player) return;
+
+      if (!appState.selectedTeamId) {
+        showToast("Please select which team won the bid under 'Sold To'!", "error");
+        return;
+      }
+
+      const team = appState.teams.find(t => t.id === appState.selectedTeamId);
+      if (!team || team.balance < appState.currentBid) {
+        showToast("Selected team does not have enough balance!", "error");
+        return;
+      }
+
+      // Deduct points & update player status
+      team.balance -= appState.currentBid;
+      player.status = "sold";
+      player.soldTo = team.id;
+      player.soldAmount = appState.currentBid;
+
+      appState.saleConfirmed = true;
+      appState.lastSoldInfo = {
+        playerName: player.name,
+        number: player.number,
+        amount: appState.currentBid,
+        teamName: team.name
+      };
+
+      // Trigger SOLD Stamp Animation, Sound & Confetti
+      document.getElementById("soldStampOverlay").classList.remove("hidden");
+      document.getElementById("biddingControlsBlock").classList.add("hidden");
+      document.getElementById("soldConfirmationBlock").classList.remove("hidden");
+
+      document.getElementById("soldSummaryAmount").textContent = `${appState.currentBid.toLocaleString()} PTS`;
+      document.getElementById("soldSummaryTeam").textContent = team.name;
+      document.getElementById("soldSummaryBalance").textContent = `${team.balance.toLocaleString()} PTS`;
+
+      playSoldFanfare();
+      launchConfetti();
+      refreshAllUI();
+      showToast(`SOLD! ${player.name} goes to ${team.name} for ${appState.currentBid.toLocaleString()} pts!`, "success");
+    }
+
+    function markPlayerUnsold() {
+      const player = appState.players.find(p => p.id === appState.activePlayerId);
+      if (!player) return;
+
+      player.status = "unsold";
+      appState.activePlayerId = null;
+      appState.saleConfirmed = false;
+
+      document.getElementById("auctionActivePanel").classList.add("hidden");
+      document.getElementById("auctionIdlePanel").classList.remove("hidden");
+      document.getElementById("nextCardBadge").textContent = "?";
+      document.getElementById("nextCardStatus").textContent = "Mystery Pick";
+      document.getElementById("nextCardSub").textContent = "Spin wheel to reveal";
+
+      refreshAllUI();
+      showToast(`${player.name} (#${player.number}) marked as Unsold.`, "info");
+    }
+
+    function spinNextAfterSale() {
+      appState.activePlayerId = null;
+      appState.saleConfirmed = false;
+
+      document.getElementById("auctionActivePanel").classList.add("hidden");
+      document.getElementById("auctionIdlePanel").classList.remove("hidden");
+      document.getElementById("nextCardBadge").textContent = "?";
+      document.getElementById("nextCardStatus").textContent = "Mystery Pick";
+      document.getElementById("nextCardSub").textContent = "Spin wheel to reveal";
+
+      refreshAllUI();
+
+      // Immediately spin if players remain
+      if (getAvailablePlayers().length > 0) {
+        spinWheel();
+      } else {
+        showToast("All players in the pool have been auctioned!", "success");
+      }
+    }
+
+    // =========================================================================
+    // 8. SETUP POOL & TEAM MANAGEMENT ACTIONS (Wireframe Pages 2 & 3)
+    // =========================================================================
+    function adjustPlayerCount(delta) {
+      if (delta > 0) {
+        const nextNum = appState.players.length > 0
+          ? Math.max(...appState.players.map(p => p.number)) + 1
+          : 1;
+        const sampleRoles = ["Batsman", "Bowler", "All-Rounder", "Wicket-Keeper"];
+        const randomRole = sampleRoles[nextNum % sampleRoles.length];
+        appState.players.push({
+          id: Date.now() + Math.random(),
+          number: nextNum,
+          name: `Player #${nextNum}`,
+          role: randomRole,
+          basePrice: 1000,
+          rating: (8.5 + (nextNum % 10) * 0.1).toFixed(1),
+          status: "available",
+          soldTo: null,
+          soldAmount: 0
+        });
+        showToast(`Added Slot #${nextNum} to wheel`, "info");
+      } else if (delta < 0) {
+        if (appState.players.length <= 2) {
+          showToast("Minimum 2 slots required on the wheel!", "error");
+          return;
+        }
+        // Prefer removing the last available player
+        const revIdx = [...appState.players].reverse().findIndex(p => p.status === "available");
+        if (revIdx !== -1) {
+          const actualIdx = appState.players.length - 1 - revIdx;
+          const removed = appState.players.splice(actualIdx, 1)[0];
+          showToast(`Removed Slot #${removed.number}`, "info");
+        } else {
+          showToast("Cannot remove already sold players.", "error");
+        }
+      }
+      refreshAllUI();
+    }
+
+    function handleAddPlayer(e) {
+      e.preventDefault();
+      const nameInput = document.getElementById("newPlayerName");
+      const roleInput = document.getElementById("newPlayerRole");
+      const baseInput = document.getElementById("newPlayerBase");
+
+      const name = nameInput.value.trim();
+      const role = roleInput.value;
+      const basePrice = parseInt(baseInput.value, 10) || 1000;
+      if (!name) return;
+
+      const nextNum = appState.players.length > 0
+        ? Math.max(...appState.players.map(p => p.number)) + 1
+        : 1;
+
+      appState.players.push({
+        id: Date.now(),
+        number: nextNum,
+        name,
+        role,
+        basePrice,
+        rating: "9.0",
+        status: "available",
+        soldTo: null,
+        soldAmount: 0
+      });
+
+      nameInput.value = "";
+      refreshAllUI();
+      showToast(`Added ${name} as Slot #${nextNum}`, "success");
+    }
+
+    function updatePlayerName(playerId, newName) {
+      const p = appState.players.find(item => item.id === playerId);
+      if (p && newName.trim()) {
+        p.name = newName.trim();
+        refreshAllUI();
+      }
+    }
+
+    function updateTeamName(teamId, newName) {
+      const t = appState.teams.find(item => item.id === teamId);
+      if (t && newName.trim()) {
+        t.name = newName.trim();
+        refreshAllUI();
+      }
+    }
+
+    function requeueAllUnsold() {
+      let count = 0;
+      appState.players.forEach(p => {
+        if (p.status === "unsold") {
+          p.status = "available";
+          count++;
+        }
+      });
+      refreshAllUI();
+      if (count > 0) {
+        showToast(`Re-queued ${count} unsold player(s) back onto the wheel!`, "success");
+        navigateTo("auction");
+      } else {
+        showToast("There are currently no unsold players to re-queue.", "info");
+      }
+    }
+
+    function resetAllTeamBudgets() {
+      appState.teams.forEach(t => {
+        const spent = appState.players
+          .filter(p => p.status === "sold" && p.soldTo === t.id)
+          .reduce((sum, p) => sum + p.soldAmount, 0);
+        t.initialPurse = DEFAULT_PURSE;
+        t.balance = Math.max(0, DEFAULT_PURSE - spent);
+      });
+      refreshAllUI();
+      showToast("All team starting purses reset to 5,000 pts.", "info");
+    }
+
+    function resetDemoData() {
+      appState.players = JSON.parse(JSON.stringify(INITIAL_PLAYERS));
+      appState.teams = JSON.parse(JSON.stringify(INITIAL_TEAMS));
+      appState.activePlayerId = null;
+      appState.saleConfirmed = false;
+      appState.lastSoldInfo = null;
+      appState.wheelRotation = 0;
+
+      document.getElementById("auctionActivePanel").classList.add("hidden");
+      document.getElementById("auctionIdlePanel").classList.remove("hidden");
+      refreshAllUI();
+      showToast("Reset to fresh Winter Cup 2026 sample data!", "success");
+    }
+
+    // =========================================================================
+    // 9. UI RENDERING SYNC ACROSS ALL SCREENS
+    // =========================================================================
+    function refreshAllUI() {
+      const available = getAvailablePlayers();
+      const soldPlayers = appState.players.filter(p => p.status === "sold");
+
+      // Header & Home Telemetry
+      document.getElementById("headerPoolCount").textContent = available.length;
+      document.getElementById("homeStatTotalPlayers").textContent = appState.players.length;
+      document.getElementById("homeStatRemaining").textContent = available.length;
+      document.getElementById("homeStatTeams").textContent = appState.teams.length;
+      document.getElementById("homeStatSold").textContent = soldPlayers.length;
+
+      // Setup Screen Counters
+      document.getElementById("setupWheelCountBadge").textContent = `${available.length} Active / ${appState.players.length} Total`;
+      document.getElementById("setupSlotCounterDisplay").textContent = appState.players.length;
+      document.getElementById("setupAvailableTag").textContent = `${available.length} Available`;
+
+      // Auction Screen Badges & Last Card
+      document.getElementById("wheelRemainingBadge").textContent = `${available.length} Numbers Active`;
+      if (appState.lastSoldInfo) {
+        document.getElementById("lastCardAvatar").innerHTML = `<span class="text-emerald-400">#${appState.lastSoldInfo.number}</span>`;
+        document.getElementById("lastCardName").textContent = appState.lastSoldInfo.playerName;
+        document.getElementById("lastCardMeta").textContent = `${appState.lastSoldInfo.amount.toLocaleString()} pts â†’ ${appState.lastSoldInfo.teamName}`;
+      } else {
+        document.getElementById("lastCardAvatar").innerHTML = `<i class="fa-solid fa-user-check"></i>`;
+        document.getElementById("lastCardName").textContent = "No sales yet";
+        document.getElementById("lastCardMeta").textContent = "Awaiting first pick";
+      }
+
+      // Idle Mini Purse List
+      const idlePurseEl = document.getElementById("idleMiniPurseList");
+      idlePurseEl.innerHTML = appState.teams.map(t => `
+        <div class="px-3 py-2 rounded-xl bg-[#0D3833]/92 border border-[#F4F6F5]/5 flex items-center justify-between text-xs">
+          <span class="text-[#D7E3E0] font-medium truncate pr-1">${t.name}</span>
+          <span class="font-bold text-[#F2B632] shrink-0">${t.balance.toLocaleString()}</span>
+        </div>
+      `).join("");
+
+      renderSetupLists();
+      renderSummaryScreen();
+
+      // Redraw Canvases
+      drawWheelCanvas("setupWheelCanvas", available, 0);
+      drawWheelCanvas("auctionWheelCanvas", available, appState.wheelRotation);
+    }
+
+    function renderSetupLists() {
+      // 1. Numbered Player List
+      const listEl = document.getElementById("setupPlayerList");
+      listEl.innerHTML = appState.players.map(player => {
+        let statusBadge = "";
+        if (player.status === "available") {
+          statusBadge = `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold uppercase">On Wheel</span>`;
+        } else if (player.status === "sold") {
+          const team = appState.teams.find(t => t.id === player.soldTo);
+          statusBadge = `<span class="px-2 py-0.5 rounded-full bg-[#F2B632]/20 text-[#F7D06A] text-[10px] font-bold uppercase">Sold â€¢ ${team ? team.name : ""}</span>`;
+        } else {
+          statusBadge = `<span class="px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 text-[10px] font-bold uppercase">Unsold</span>`;
+        }
+
+        return `
+          <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#0D3833]/90 border border-[#F4F6F5]/10">
+            <div class="flex items-center gap-3 flex-1 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-[#F2B632]/15 border border-[#F2B632]/35 text-[#F2B632] font-display font-bold text-sm flex items-center justify-center shrink-0">
+                ${player.number}
+              </div>
+              <div class="flex-1 min-w-0">
+                <input
+                  type="text"
+                  value="${player.name}"
+                  onchange="updatePlayerName(${player.id}, this.value)"
+                  class="w-full bg-transparent text-xs sm:text-sm font-bold text-[#F4F6F5] focus:outline-none focus:bg-[#072B27] focus:px-2 focus:py-0.5 rounded"
+                />
+                <div class="text-[11px] text-[#B9C9C5]">${player.role} â€¢ Base ${player.basePrice} pts</div>
+              </div>
+            </div>
+            <div class="shrink-0">
+              ${statusBadge}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      // 2. Teams Grid (Team 1 to Team 8)
+      const teamsGrid = document.getElementById("setupTeamsGrid");
+      teamsGrid.innerHTML = appState.teams.map((team, idx) => {
+        const squadCount = appState.players.filter(p => p.status === "sold" && p.soldTo === team.id).length;
+        return `
+          <div class="p-4 rounded-2xl bg-[#0D3833]/92 border border-[#F4F6F5]/10 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-[#B9C9C5]">Team ${idx + 1}</span>
+              <span class="px-2 py-0.5 rounded bg-[#12423C] text-[10px] font-bold text-[#D7E3E0]">${squadCount} Players</span>
+            </div>
+            <input
+              type="text"
+              value="${team.name}"
+              onchange="updateTeamName('${team.id}', this.value)"
+              class="w-full px-2.5 py-1.5 rounded-lg bg-[#072B27] border border-[#F4F6F5]/10 text-xs sm:text-sm font-bold text-[#F4F6F5] focus:outline-none focus:border-[#F2B632]"
+            />
+            <div class="flex items-center justify-between text-xs pt-1">
+              <span class="text-[#B9C9C5]">Purse Left:</span>
+              <span class="font-display font-bold text-base text-emerald-400">${team.balance.toLocaleString()} pts</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderSummaryScreen() {
+      // Sync Filter Dropdown options
+      const filterSelect = document.getElementById("summaryTeamFilter");
+      const currentFilter = filterSelect.value;
+      filterSelect.innerHTML = `<option value="ALL">All Teams (Grouped)</option>` +
+        appState.teams.map(t => `<option value="${t.id}" ${currentFilter === t.id ? "selected" : ""}>${t.name}</option>`).join("");
+
+      // Left Column: Acquired Squads
+      const rosterContainer = document.getElementById("summaryRosterContainer");
+      const teamsToShow = currentFilter === "ALL"
+        ? appState.teams
+        : appState.teams.filter(t => t.id === currentFilter);
+
+      rosterContainer.innerHTML = teamsToShow.map(team => {
+        const acquired = appState.players.filter(p => p.status === "sold" && p.soldTo === team.id);
+        const totalSpent = acquired.reduce((sum, p) => sum + p.soldAmount, 0);
+
+        return `
+          <div class="rounded-2xl bg-[#0D3833]/85 border border-[#F4F6F5]/10 p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h4 class="font-display text-lg font-bold uppercase text-[#F4F6F5] print-dark-text">${team.name}</h4>
+                <span class="text-[11px] text-[#B9C9C5]">${acquired.length} Player(s) â€¢ Spent: ${totalSpent.toLocaleString()} pts</span>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-bold">
+                Left: ${team.balance.toLocaleString()}
+              </span>
+            </div>
+
+            ${acquired.length === 0 ? `
+              <div class="text-xs text-[#93A8A3] italic py-3 text-center border border-dashed border-[#F4F6F5]/10 rounded-xl">
+                No players acquired yet
+              </div>
+            ` : `
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                ${acquired.map(p => {
+                  const initials = p.name.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase();
+                  return `
+                    <div class="p-3 rounded-xl bg-[#072B27]/90 border border-[#F2B632]/25 flex flex-col items-center text-center gap-1.5">
+                      <div class="w-10 h-10 rounded-full bg-gradient-to-br from-[#F2B632] to-[#D99A18] text-[#072B27] font-display font-bold text-sm flex items-center justify-center">
+                        ${initials}
+                      </div>
+                      <div class="text-xs font-bold text-[#F4F6F5] print-dark-text truncate w-full">#${p.number} ${p.name}</div>
+                      <div class="text-[10px] text-[#B9C9C5]">${p.role}</div>
+                      <div class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">
+                        ${p.soldAmount.toLocaleString()} pts
+                      </div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            `}
+          </div>
+        `;
+      }).join("");
+
+      // Right Column: Point Balance Left Leaderboard
+      const balancesEl = document.getElementById("summaryBalancesList");
+      const sortedTeams = [...appState.teams].sort((a, b) => b.balance - a.balance);
+
+      balancesEl.innerHTML = sortedTeams.map(team => {
+        const pct = Math.max(0, Math.min(100, (team.balance / team.initialPurse) * 100));
+        return `
+          <div class="p-3.5 rounded-2xl bg-[#0D3833]/92 border border-[#F4F6F5]/10 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs sm:text-sm font-bold text-[#F4F6F5] print-dark-text">${team.name}</span>
+              <span class="font-display text-lg font-bold ${team.balance > 1000 ? 'text-emerald-400' : 'text-[#F2B632]'}">
+                ${team.balance.toLocaleString()}
+              </span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-[#072B27] overflow-hidden">
+              <div class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-all duration-500" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // =========================================================================
+    // 10. CSV EXPORT & CONFETTI CELEBRATION ENGINE
+    // =========================================================================
+    function exportAuctionCSV() {
+      const rows = [
+        ["Slot Number", "Player Name", "Role", "Base Price", "Status", "Winning Team", "Sold Amount"]
+      ];
+
+      appState.players.forEach(p => {
+        const team = appState.teams.find(t => t.id === p.soldTo);
+        rows.push([
+          p.number,
+          `"${p.name}"`,
+          p.role,
+          p.basePrice,
+          p.status.toUpperCase(),
+          team ? `"${team.name}"` : "N/A",
+          p.soldAmount
+        ]);
+      });
+
+      const csvContent = "data:text/csv;charset=utf-8," + rows.map(e => e.join(",")).join("\n");
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute("download", "Winter_Cup_2026_Auction_Results.csv");
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast("Downloaded Winter_Cup_2026_Auction_Results.csv", "success");
+    }
+
+    function launchConfetti() {
+      const canvas = document.getElementById("confettiCanvas");
+      const ctx = canvas.getContext("2d");
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      const particles = Array.from({ length: 95 }, () => ({
+        x: canvas.width / 2 + (Math.random() - 0.5) * 200,
+        y: canvas.height / 2,
+        vx: (Math.random() - 0.5) * 16,
+        vy: (Math.random() - 0.8) * 16,
+        size: Math.random() * 8 + 4,
+        color: ["#F2B632", "#F4F6F5", "#7DD3C7", "#F7D06A", "#D99A18"][Math.floor(Math.random() * 5)],
+        rotation: Math.random() * 360,
+        vRot: (Math.random() - 0.5) * 12
+      }));
+
+      let frame = 0;
+      function animateConfetti() {
+        frame++;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        particles.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.42; // gravity
+          p.rotation += p.vRot;
+
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.rotation * Math.PI) / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+          ctx.restore();
+        });
+
+        if (frame < 110) {
+          requestAnimationFrame(animateConfetti);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      requestAnimationFrame(animateConfetti);
+    }
+
+    // =========================================================================
+    // 11. INITIALIZE ON WINDOW LOAD
+    // =========================================================================
+    window.addEventListener("resize", () => {
+      const available = getAvailablePlayers();
+      drawWheelCanvas("setupWheelCanvas", available, 0);
+      drawWheelCanvas("auctionWheelCanvas", available, appState.wheelRotation);
+    });
+
+    window.onload = function () {
+      navigateTo("home");
+    };
+  </script>
+</body>
+</html>
+
+
