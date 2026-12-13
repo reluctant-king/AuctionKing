@@ -242,6 +242,8 @@ textarea.field{resize:vertical; min-height:90px;}
 .player-role{color:var(--amber); font-size:11px; font-weight:800; letter-spacing:.18em; text-transform:uppercase; margin-bottom:6px;}
 .player-name{font-family:'Passion One',sans-serif; font-size:46px; line-height:.92; margin:0 0 10px; text-transform:uppercase; word-wrap:break-word;}
 .player-name .muted{color:#8FB0A9;}
+.player-mobile{display:inline-flex; align-items:center; gap:6px; margin:0 0 8px; font-size:13px; color:var(--muted); font-family:'Source Code Pro',monospace;}
+.player-mobile i{color:var(--amber);}
 .meta-row{display:flex; gap:10px; flex-wrap:wrap;}
 .meta-box{
   padding:10px 12px; border-radius:12px; background:rgba(7,43,39,.45); border:1px solid var(--line);
@@ -393,6 +395,8 @@ textarea.field{resize:vertical; min-height:90px;}
 }
 .squad-name{font-weight:800; font-size:12px; line-height:1.25;}
 .squad-role{font-size:10px; color:var(--muted);}
+.squad-mobile{font-size:10px; color:var(--muted); display:flex; align-items:center; gap:5px; font-family:'Source Code Pro',monospace;}
+.squad-mobile i{color:var(--amber); font-size:10px;}
 .squad-price{
   font-family:'Source Code Pro',monospace; font-size:11px; font-weight:700;
   color:#BFEBD5; background:rgba(125,211,168,.12); padding:4px 8px; border-radius:999px;
@@ -495,6 +499,18 @@ textarea.field{resize:vertical; min-height:90px;}
   .print-single-team .roster-team.print-target{display:block !important;}
   .print-single-team .panel{break-inside:avoid;}
   .print-only{display:block !important;}
+  /* Teams summary PDF: only each team name + its players and bid amounts */
+  .teams-print .summary-panel,
+  .teams-print .report-side,
+  .teams-print .roster-panel .panel-head,
+  .teams-print .roster-meta,
+  .teams-print .roster-bal,
+  .teams-print .empty-note{display:none !important;}
+  .teams-print .grid-2{display:block;}
+  .teams-print .roster-panel{padding:0;border:none;background:#fff;box-shadow:none;}
+  .teams-print .roster-team{padding:0;border:none;background:#fff;box-shadow:none;margin-bottom:22px;break-inside:avoid;}
+  .teams-print .roster-head{justify-content:flex-start;margin-bottom:10px;}
+  .teams-print .squad-grid{grid-template-columns:repeat(4,1fr);}
 }
 
 /* mode + landing */
@@ -648,6 +664,7 @@ textarea.field{resize:vertical; min-height:90px;}
 .card-front-face .player-meta{width:100%;display:flex;flex-direction:column;justify-content:center;text-align:center}
 .card-front-face .player-role{margin-bottom:3px}
 .card-front-face .focus-name{margin-bottom:4px}
+.card-front-face .player-mobile{align-self:center}
 .card-front-face .meta-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .card-front-face .meta-box{min-width:0;padding:5px 6px;text-align:center}
 @media(max-width:900px){.focus-card-3d,.focus-card-3d .card-front-face,.focus-card-3d .card-back-face{min-height:420px}.sold-punch-badge{font-size:48px}.card-front-face .player-hero{min-height:unset}}

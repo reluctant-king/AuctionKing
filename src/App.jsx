@@ -95,6 +95,7 @@ function normalizePlayers(list, fallbackBase = DEFAULT_BASE) {
       number: n,
       name: p?.name || `Player #${n}`,
       role: p?.role || "All-Rounder",
+      mobile: p?.mobile || "",
       basePrice: Number.isFinite(Number(p?.basePrice)) ? Number(p.basePrice) : fallbackBase,
       photo: p?.photo || "",
       status: ["available","sold","unsold"].includes(p?.status) ? p.status : "available",
@@ -528,7 +529,7 @@ export default function App() {
       const toAdd = count - next.length;
       for (let i = 0; i < toAdd; i++) {
         const n = maxNum + 1 + i;
-        next.push({ id: `p-${uid()}`, number: n, name: `Player #${n}`, role: "All-Rounder", basePrice: defaultBase, photo: "", status:"available", soldTo:null, soldAmount:0 });
+        next.push({ id: `p-${uid()}`, number: n, name: `Player #${n}`, role: "All-Rounder", mobile: "", basePrice: defaultBase, photo: "", status:"available", soldTo:null, soldAmount:0 });
       }
     } else if (count < next.length) {
       const toRemove = next.length - count;
@@ -766,21 +767,24 @@ export default function App() {
       .map(l => l.trim())
       .filter(Boolean)
       .map((line, i) => {
-        // Supports: "Name", "Name,Role", "Name,Role,Base", "12,Name,Role,Base"
+        // Supports: "Name", "Name,Role", "Name,Role,Base", "Name,Role,Base,Mobile",
+        // "12,Name,Role,Base", "12,Name,Role,Base,Mobile"
         const parts = line.split(",").map(s => s.trim()).filter((s, idx, arr) => !(s==="" && idx===arr.length-1));
-        let num, name, role, base;
+        let num, name, role, base, mobile;
         if (parts.length >= 2 && /^\d+$/.test(parts[0])) {
           num = parseInt(parts[0],10);
           name = parts[1] || `Player #${num}`;
           role = parts[2] || "All-Rounder";
           base = parts[3] ? (parseInt(parts[3],10) || defaultBase) : defaultBase;
+          mobile = parts[4] || "";
         } else {
           num = undefined;
           name = parts[0] || `Player #${i+1}`;
           role = parts[1] || "All-Rounder";
           base = parts[2] ? (parseInt(parts[2],10) || defaultBase) : defaultBase;
+          mobile = parts[3] || "";
         }
-        return { num, name, role, basePrice: Math.max(0, base) };
+        return { num, name, role, mobile, basePrice: Math.max(0, base) };
       });
   };
 
@@ -811,6 +815,7 @@ export default function App() {
           number: n,
           name: r.name || `Player #${n}`,
           role: r.role || "All-Rounder",
+          mobile: r.mobile || "",
           basePrice: Number.isFinite(r.basePrice) ? r.basePrice : defaultBase,
           photo: "",
           status: "available",
@@ -855,6 +860,7 @@ export default function App() {
         number: n,
         name: r.name || `Player #${n}`,
         role: r.role || "All-Rounder",
+        mobile: r.mobile || "",
         basePrice: Number.isFinite(r.basePrice) ? r.basePrice : defaultBase,
         photo: "",
         status: "available",
@@ -876,7 +882,7 @@ export default function App() {
     if (!requireAdmin()) return;
     const maxNum = players.reduce((m,p)=>Math.max(m, Number(p.number)||0), 0);
     const n = maxNum + 1;
-    setPlayers(prev => [...prev, { id:`p-${uid()}`, number:n, name:`Player #${n}`, role:"All-Rounder", basePrice:defaultBase, photo:"", status:"available", soldTo:null, soldAmount:0 }]);
+    setPlayers(prev => [...prev, { id:`p-${uid()}`, number:n, name:`Player #${n}`, role:"All-Rounder", mobile:"", basePrice:defaultBase, photo:"", status:"available", soldTo:null, soldAmount:0 }]);
   };
 
   const removeLastAvailable = () => {
@@ -1005,10 +1011,10 @@ export default function App() {
   };
 
   const exportCSV = () => {
-    const rows = [["Number","Name","Role","Base","Status","Team","Sold Amount"]];
+    const rows = [["Number","Name","Role","Mobile","Base","Status","Team","Sold Amount"]];
     players.forEach(p => {
       const t = teams.find(x=>x.id===p.soldTo);
-      rows.push([p.number, p.name, p.role, p.basePrice, p.status, t?.name || "", p.soldAmount || ""]);
+      rows.push([p.number, p.name, p.role, p.mobile || "", p.basePrice, p.status, t?.name || "", p.soldAmount || ""]);
     });
     const csv = rows.map(r => r.map(v => `"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\n");
     const blob = new Blob([csv], {type:"text/csv"});
@@ -1470,7 +1476,7 @@ export default function App() {
               <div className="panel" style={{padding:14, marginBottom:14, background:"rgba(7,43,39,.35)"}}>
                 <div className="label">Quick Add Players (paste list)</div>
                 <p className="panel-sub" style={{margin:"0 0 8px"}}>
-                  Enter one player per line: wheel number, name, role, base value. Upload images named with the matching wheel number, or use Photo #N on a player row.
+                  Enter one player per line: wheel number, name, role, base value, mobile number (mobile optional). Upload images named with the matching wheel number, or use Photo #N on a player row.
                 </p>
                 <textarea
                   className="field"
@@ -1509,6 +1515,7 @@ export default function App() {
                           {["Batsman","Bowler","All-Rounder","Wicket-Keeper"].map(r=><option key={r} value={r}>{r}</option>)}
                         </select>
                         <input className="field mono" type="number" min="0" step="50" style={{padding:"8px 10px", maxWidth:120}} value={p.basePrice} onChange={e=>updatePlayer(p.id,{basePrice: Math.max(0, parseInt(e.target.value||"0",10)||0)})} />
+                        <input className="field" type="tel" inputMode="tel" style={{padding:"8px 10px", maxWidth:180}} value={p.mobile || ""} onChange={e=>updatePlayer(p.id,{mobile:e.target.value})} placeholder="Mobile number" />
                       </div>
                     </div>
                     <div className="row-actions" style={{flexDirection:"column", alignItems:"flex-end"}}>
@@ -1671,6 +1678,7 @@ export default function App() {
                         <div className="player-meta">
                           <div className="player-role">{activePlayer.role}</div>
                           <h3 className="player-name focus-name">{activePlayer.name || <span className="muted">Unnamed</span>}</h3>
+                          {activePlayer.mobile && <div className="player-mobile"><i className="fa-solid fa-phone"></i> {activePlayer.mobile}</div>}
                           <div className="meta-row">
                             <div className="meta-box">
                               <div className="meta-k">Base Value</div>
@@ -1806,8 +1814,8 @@ export default function App() {
         </div>
       )}
       {screen === "teams" && (
-        <div className="stack">
-          <div className="panel panel-pad">
+        <div className="stack teams-print">
+          <div className="panel panel-pad summary-panel">
             <div className="panel-head">
               <div>
                 <h2 className="panel-title">Teams & <span className="accent">Summary</span></h2>
@@ -1828,7 +1836,7 @@ export default function App() {
           </div>
 
           <div className="grid-2">
-            <div className="panel panel-pad">
+            <div className="panel panel-pad roster-panel">
               <div className="panel-head">
                 <div>
                   <h3 className="panel-title" style={{fontSize:24}}>Team <span className="accent">Rosters</span></h3>
@@ -1864,6 +1872,7 @@ export default function App() {
                               {p.photo ? <img className="squad-photo" src={p.photo} alt={p.name} /> : <div className="squad-photo">{initials(p.name)}</div>}
                               <div className="squad-name">#{p.number} {p.name}</div>
                               <div className="squad-role">{p.role}</div>
+                              {p.mobile && <div className="squad-mobile"><i className="fa-solid fa-phone"></i> {p.mobile}</div>}
                               <div className="squad-price">{fmt(p.soldAmount)} pts</div>
                             </div>
                           ))}
@@ -1875,7 +1884,7 @@ export default function App() {
               </div>
             </div>
 
-            <div className="stack">
+            <div className="stack report-side">
               <div className="panel panel-pad">
                 <div className="panel-head">
                   <div>
@@ -2003,6 +2012,7 @@ export default function App() {
                           <div className="squad-card" key={p.id}>
                             {p.photo ? <img className="squad-photo" src={p.photo} alt={p.name} /> : <div className="squad-photo">{initials(p.name)}</div>}
                             <div className="squad-name">#{p.number} {p.name}</div>
+                            {p.mobile && <div className="squad-mobile"><i className="fa-solid fa-phone"></i> {p.mobile}</div>}
                             <div className="squad-price">{fmt(p.soldAmount)} pts</div>
                           </div>
                         ))}
