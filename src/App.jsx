@@ -8,6 +8,8 @@ const STORAGE_KEY = "winter-cup-2026-auction-v1";
 const BID_TIMER_SECONDS = 30;
 const BID_EXTENSION_SECONDS = 5;
 const NEXT_SPIN_DELAY_MS = 4000;
+const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+const apiUrl = (path) => `${API_BASE}${path}`;
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
@@ -630,11 +632,11 @@ export default function App() {
   };
   const updateTeam = (id, patch) => { if (!isAdmin) return; setTeams(prev => prev.map(t => t.id === id ? {...t, ...patch} : t)); };
 
-  const photoUrlForNumber = (number) => `/api/players/${encodeURIComponent(number)}/photo?v=${Date.now()}`;
+  const photoUrlForNumber = (number) => apiUrl(`/api/players/${encodeURIComponent(number)}/photo?v=${Date.now()}`);
 
   const refreshPhotoMap = async () => {
     try {
-      const res = await fetch("/api/players/photos", { cache: "no-store" });
+      const res = await fetch(apiUrl("/api/players/photos"), { cache: "no-store" });
       if (!res.ok) return;
       const map = await res.json();
       if (!map || typeof map !== "object") return;
@@ -671,7 +673,7 @@ export default function App() {
       const fd = new FormData();
       fd.append("photo", file);
       fd.append("name", player.name || "");
-      const res = await fetch(`/api/players/${encodeURIComponent(player.number)}/photo`, { method: "POST", body: fd });
+      const res = await fetch(apiUrl(`/api/players/${encodeURIComponent(player.number)}/photo`), { method: "POST", body: fd });
       if (!res.ok) throw new Error(await res.text() || "Upload failed");
       updatePlayer(playerId, { photo: photoUrlForNumber(player.number) });
       if (!quiet) toast(`Photo linked to #${player.number}`);
@@ -723,9 +725,9 @@ export default function App() {
     const player = players.find(p => p.id === playerId);
     if (!player?.photo) return;
 
-    if (player.photo.startsWith("/api/players/")) {
+    if (player.photo.startsWith(apiUrl("/api/players/"))) {
       try {
-        const res = await fetch(`/api/players/${encodeURIComponent(player.number)}/photo`, { method: "DELETE" });
+        const res = await fetch(apiUrl(`/api/players/${encodeURIComponent(player.number)}/photo`), { method: "DELETE" });
         if (!res.ok) throw new Error("Photo delete request failed");
       } catch {
         toast("Could not remove the stored photo. Check the server connection.", "err");
