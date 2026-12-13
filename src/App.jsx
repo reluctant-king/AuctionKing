@@ -203,6 +203,7 @@ export default function App() {
   const [baseInput, setBaseInput] = useState(String(saved?.defaultBase ?? DEFAULT_BASE));
   const [playerNumberDrafts, setPlayerNumberDrafts] = useState({});
   const [nextSpinIn, setNextSpinIn] = useState(0);
+  const [autoSpinPaused, setAutoSpinPaused] = useState(false);
 
   const canvasRef = useRef(null);
   const bidTimerRef = useRef(null);
@@ -1060,7 +1061,7 @@ export default function App() {
     runSpinAnimation({ startRot, finalRot: final, duration, winner });
   };
 
-  const clearNextSpinSchedule = () => {
+  const clearNextSpinTimers = () => {
     if (nextSpinTimeoutRef.current !== null) {
       clearTimeout(nextSpinTimeoutRef.current);
       nextSpinTimeoutRef.current = null;
@@ -1069,23 +1070,25 @@ export default function App() {
       clearInterval(nextSpinIntervalRef.current);
       nextSpinIntervalRef.current = null;
     }
-    setNextSpinIn(0);
   };
 
-  const scheduleNextSpin = () => {
-    clearNextSpinSchedule();
-    setNextSpinIn(NEXT_SPIN_DELAY_MS / 1000);
+  const clearNextSpinSchedule = () => {
+    clearNextSpinTimers();
+    setNextSpinIn(0);
+    setAutoSpinPaused(false);
+  };
+
+  const startNextSpinCountdown = (seconds) => {
+    const delay = seconds * 1000;
     nextSpinIntervalRef.current = setInterval(
       () => setNextSpinIn(seconds => Math.max(0, seconds - 1)),
       1000
     );
     nextSpinTimeoutRef.current = setTimeout(() => {
       nextSpinTimeoutRef.current = null;
-      if (nextSpinIntervalRef.current !== null) {
-        clearInterval(nextSpinIntervalRef.current);
-        nextSpinIntervalRef.current = null;
-      }
+      clearNextSpinTimers();
       setNextSpinIn(0);
+      setAutoSpinPaused(false);
       activeRef.current = null;
       soldStampRef.current = false;
       setActivePlayerId(null);
@@ -1098,7 +1101,25 @@ export default function App() {
       } else {
         setShowEnded(true);
       }
-    }, NEXT_SPIN_DELAY_MS);
+    }, delay);
+  };
+
+  const toggleNextSpinPause = () => {
+    if (!requireAdmin() || nextSpinIn <= 0) return;
+    if (autoSpinPaused) {
+      setAutoSpinPaused(false);
+      startNextSpinCountdown(nextSpinIn);
+    } else {
+      clearNextSpinTimers();
+      setAutoSpinPaused(true);
+    }
+  };
+
+  const scheduleNextSpin = () => {
+    clearNextSpinSchedule();
+    const seconds = NEXT_SPIN_DELAY_MS / 1000;
+    setNextSpinIn(seconds);
+    startNextSpinCountdown(seconds);
   };
 
   const requireAdmin = () => {
@@ -1106,7 +1127,11 @@ export default function App() {
     return true;
   };
 
-  const doSpin = () => { if (!requireAdmin()) return; spinRef.current(); };
+  const doSpin = () => {
+    if (!requireAdmin()) return;
+    clearNextSpinSchedule();
+    spinRef.current();
+  };
 
   // when selected team can't afford current bid, deselect
   useEffect(() => {
@@ -1247,7 +1272,7 @@ export default function App() {
   };
 
   const soldStampPlayer = soldStamp ? activePlayer : null;
-  const canSpin = !isSpinning && nextSpinIn === 0 && (!activePlayer || soldStamp) && availablePlayers.length > 0;
+  const canSpin = !isSpinning && (nextSpinIn === 0 || autoSpinPaused) && (!activePlayer || soldStamp) && availablePlayers.length > 0;
 
   // ---------- UI ----------
   if (isViewer && screen === "landing") {
@@ -1592,10 +1617,16 @@ export default function App() {
                   </button>
                 </div>
                 {isAdmin ? (
+                <>
                 <button id="spin-trigger" className="spin-btn" onClick={doSpin} disabled={!canSpin}>
                   <i className={`fa-solid ${isSpinning ? "fa-spinner fa-spin" : "fa-bolt"}`}></i>
-                  {isSpinning ? "SPINNING..." : nextSpinIn > 0 ? `NEXT SPIN IN ${nextSpinIn}s` : "SPIN NEXT PLAYER"}
+                  {isSpinning ? "SPINNING..." : nextSpinIn > 0 && !autoSpinPaused ? `NEXT SPIN IN ${nextSpinIn}s` : "SPIN NEXT PLAYER"}
                 </button>
+                {nextSpinIn > 0 && <button className="btn btn-ghost btn-sm" onClick={toggleNextSpinPause} aria-pressed={autoSpinPaused}>
+                  <i className={`fa-solid ${autoSpinPaused ? "fa-play" : "fa-pause"}`}></i>
+                  {autoSpinPaused ? `Resume Auto Spin (${nextSpinIn}s)` : "Pause Auto Spin"}
+                </button>}
+                </>
                 ) : (
                 <div className="viewer-live-pill"><i className="fa-solid fa-broadcast-tower"></i> {isSpinning ? "Wheel Spinning..." : "Waiting for next spin"}</div>
                 )}
@@ -1753,9 +1784,15 @@ export default function App() {
                           <div>
                             <div style={{fontWeight:800, fontSize:16, marginBottom:4}}><i className="fa-solid fa-circle-check" style={{color:"var(--amber)"}}></i> Sold to {lastSold?.teamName}</div>
                             <div className="muted" style={{fontSize:13}}>Amount: <span className="mono" style={{color:"var(--amber)"}}>{fmt(lastSold?.amount||0)} pts</span>. Added to team roster and points deducted.</div>
-                            {nextSpinIn > 0 && <div className="muted" style={{fontSize:12,marginTop:4}}>Next player spins in {nextSpinIn} seconds.</div>}
+                            {nextSpinIn > 0 && <div className="muted" style={{fontSize:12,marginTop:4}}>{autoSpinPaused ? `Auto spin paused with ${nextSpinIn} seconds remaining.` : `Next player spins in ${nextSpinIn} seconds.`}</div>}
                           </div>
-                          {isAdmin && <button className="btn btn-primary" onClick={nextSpin}><i className="fa-solid fa-forward"></i> Spin Now</button>}
+                          {isAdmin && <div className="row" style={{flexWrap:"wrap",justifyContent:"flex-end"}}>
+                            {nextSpinIn > 0 && <button className="btn btn-ghost btn-sm" onClick={toggleNextSpinPause} aria-pressed={autoSpinPaused}>
+                              <i className={`fa-solid ${autoSpinPaused ? "fa-play" : "fa-pause"}`}></i>
+                              {autoSpinPaused ? `Resume Auto Spin (${nextSpinIn}s)` : "Pause Auto Spin"}
+                            </button>}
+                            <button className="btn btn-primary" onClick={nextSpin}><i className="fa-solid fa-forward"></i> Spin Now</button>
+                          </div>}
                         </div>
                       </div>
                     )}
