@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BASE, DEFAULT_PURSE, seedPlayers, seedTeams } from "./data";
+import wc2026Logo from "./components/WC2026.png";
+import AuctionProgress from "./components/AuctionProgress";
+import CircularCountdownTimer from "./components/CircularCountdownTimer";
 
 const STORAGE_KEY = "winter-cup-2026-auction-v1";
+const BID_TIMER_SECONDS = 30;
+const BID_EXTENSION_SECONDS = 5;
+const NEXT_SPIN_DELAY_MS = 4000;
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
@@ -71,10 +77,16 @@ const WEDGE_COLORS = ["#0D3833","#12423C","#1A4F48","#0F3A35","#163F39","#1F5A52
 function normalizePlayers(list, fallbackBase = DEFAULT_BASE) {
   const arr = Array.isArray(list) ? list : [];
   const used = new Set();
-  let nextNum = arr.reduce((m,p)=>Math.max(m, Number(p?.number)||0), 0) + 1;
+  let nextNum = arr.reduce((m,p)=> {
+    const number = Number(p?.number);
+    return Number.isSafeInteger(number) ? Math.max(m, number) : m;
+  }, 0) + 1;
   return arr.map((p, i) => {
     let n = Number(p?.number);
-    if (!Number.isFinite(n) || n <= 0 || used.has(n)) n = nextNum++;
+    if (!Number.isSafeInteger(n) || n <= 0 || used.has(n)) {
+      while (used.has(nextNum)) nextNum += 1;
+      n = nextNum++;
+    }
     used.add(n);
     return {
       id: p?.id || `p-${uid()}`,
@@ -91,14 +103,20 @@ function normalizePlayers(list, fallbackBase = DEFAULT_BASE) {
 }
 function normalizeTeams(list, fallbackBudget = DEFAULT_PURSE) {
   const arr = Array.isArray(list) ? list : [];
-  return arr.map((t, i) => ({
-    id: t?.id || `t-${uid()}`,
-    name: t?.name || `Team ${i+1}`,
-    budget: Number.isFinite(Number(t?.budget)) ? Number(t.budget) : fallbackBudget,
-    balance: Number.isFinite(Number(t?.balance)) ? Number(t.balance) : fallbackBudget,
-    logo: t?.logo || "",
-    color: t?.color || "#F2B632",
-  }));
+  const used = new Set();
+  return arr.map((t, i) => {
+    let id = typeof t?.id === "string" && t.id && !used.has(t.id) ? t.id : `t-${uid()}`;
+    while (used.has(id)) id = `t-${uid()}`;
+    used.add(id);
+    return {
+      id,
+      name: t?.name || `Team ${i+1}`,
+      budget: Number.isFinite(Number(t?.budget)) ? Number(t.budget) : fallbackBudget,
+      balance: Number.isFinite(Number(t?.balance)) ? Math.max(0, Number(t.balance)) : fallbackBudget,
+      logo: t?.logo || "",
+      color: t?.color || "#F2B632",
+    };
+  });
 }
 
 const ADMIN_EMAIL = import.meta.env.VITE_ADMIN_EMAIL || "admin@wintercup.com";
@@ -112,6 +130,11 @@ function getModeFromLocation() {
   if (m === "admin" || window.location.hash === "#admin") return "admin";
   // default: viewer/home
   return "viewer";
+}
+
+function getViewerScreenFromLocation() {
+  const page = new URLSearchParams(window.location.search).get("page");
+  return page === "auction" || page === "teams" ? page : "landing";
 }
 
 export default function App() {
@@ -130,7 +153,7 @@ export default function App() {
   const applyingRemote = useRef(false);
 
   
-  const [screen, setScreen] = useState(getModeFromLocation()==="viewer" ? "auction" : "setup"); // setup | auction | teams
+  const [screen, setScreen] = useState(getModeFromLocation()==="viewer" ? getViewerScreenFromLocation() : "setup"); // landing | setup | auction | teams
   const [players, setPlayers] = useState(normalizePlayers(saved?.players || seedPlayers(12), saved?.defaultBase ?? DEFAULT_BASE));
   const [teams, setTeams] = useState(normalizeTeams(saved?.teams || seedTeams(8, DEFAULT_PURSE), saved?.defaultBudget ?? DEFAULT_PURSE));
   const [defaultBase, setDefaultBase] = useState(saved?.defaultBase ?? DEFAULT_BASE);
@@ -141,7 +164,7 @@ export default function App() {
   const [currentBid, setCurrentBid] = useState(saved?.currentBid ?? DEFAULT_BASE);
   const [selectedTeamId, setSelectedTeamId] = useState(saved?.selectedTeamId ?? null);
   const [isSpinning, setIsSpinning] = useState(false);
-  const [wheelRotation, setWheelRotation] = useState(0); // radians
+  const [wheelRotation, setWheelRotation] = useState(Number.isFinite(Number(saved?.wheelRotation)) ? Number(saved.wheelRotation) : 0); // radians
   const [lastSold, setLastSold] = useState(saved?.lastSold ?? null);
   const [soldStamp, setSoldStamp] = useState(false);
   const [revealKey, setRevealKey] = useState(0);
@@ -152,6 +175,16 @@ export default function App() {
   const [dropTeamId, setDropTeamId] = useState(null);
   const [justSoldId, setJustSoldId] = useState(null);
   const [justUnsoldId, setJustUnsoldId] = useState(null);
+
+  useEffect(() => {
+    const syncScreenWithLocation = () => {
+      const nextMode = getModeFromLocation();
+      setMode(nextMode);
+      setScreen(nextMode === "viewer" ? getViewerScreenFromLocation() : "setup");
+    };
+    window.addEventListener("popstate", syncScreenWithLocation);
+    return () => window.removeEventListener("popstate", syncScreenWithLocation);
+  }, []);
 
   // UI
   const [showBalances, setShowBalances] = useState(false);
@@ -166,9 +199,16 @@ export default function App() {
   const [teamCountInput, setTeamCountInput] = useState(String((saved?.teams || seedTeams(8)).length));
   const [budgetInput, setBudgetInput] = useState(String(saved?.defaultBudget ?? DEFAULT_PURSE));
   const [baseInput, setBaseInput] = useState(String(saved?.defaultBase ?? DEFAULT_BASE));
+  const [playerNumberDrafts, setPlayerNumberDrafts] = useState({});
+  const [nextSpinIn, setNextSpinIn] = useState(0);
 
   const canvasRef = useRef(null);
+  const bidTimerRef = useRef(null);
+  const previousBidRef = useRef(currentBid);
+  const previousBidPlayerIdRef = useRef(activePlayerId);
   const spinReq = useRef(null);
+  const nextSpinTimeoutRef = useRef(null);
+  const nextSpinIntervalRef = useRef(null);
   const lastTickRef = useRef(-1);
   const confettiRef = useRef(null);
 
@@ -304,11 +344,11 @@ export default function App() {
   // persist + broadcast (admin/source of truth). Local UI state like screen stays per-client.
   useEffect(() => {
     const snap = getSnapshot();
-    saveState({ players, teams, defaultBase, defaultBudget, activePlayerId, currentBid, selectedTeamId, lastSold, soundOn, soldStamp, showEnded });
+    saveState({ players, teams, defaultBase, defaultBudget, activePlayerId, currentBid, selectedTeamId, lastSold, soundOn, soldStamp, wheelRotation: rotRef.current, showEnded });
     if (isAdmin && !applyingRemote.current && bcRef.current) {
       bcRef.current.postMessage({ type: "STATE_UPDATE", source: clientIdRef.current, payload: snap });
     }
-  }, [players, teams, defaultBase, defaultBudget, activePlayerId, currentBid, selectedTeamId, lastSold, soundOn, soldStamp, showEnded, isAdmin]);
+  }, [players, teams, defaultBase, defaultBudget, activePlayerId, currentBid, selectedTeamId, lastSold, soundOn, soldStamp, wheelRotation, showEnded, isAdmin]);
 
   useEffect(() => { setPlayerCountInput(String(players.length)); }, [players.length]);
   useEffect(() => { setTeamCountInput(String(teams.length)); }, [teams.length]);
@@ -340,6 +380,31 @@ export default function App() {
       if (!soldStamp) setSoldAnim(null);
     }
   }, [activePlayerId, revealKey]);
+
+  useEffect(() => {
+    if (screen !== "auction" || !activePlayerId || soldStamp) {
+      bidTimerRef.current?.stop();
+      return;
+    }
+
+    const timerStart = setTimeout(() => {
+      bidTimerRef.current?.start(BID_TIMER_SECONDS);
+    }, 0);
+    return () => {
+      clearTimeout(timerStart);
+      bidTimerRef.current?.stop();
+    };
+  }, [activePlayerId, revealKey, screen, soldStamp]);
+
+  useEffect(() => {
+    const previousBid = previousBidRef.current;
+    const samePlayer = previousBidPlayerIdRef.current === activePlayerId;
+    previousBidRef.current = currentBid;
+    previousBidPlayerIdRef.current = activePlayerId;
+    if (currentBid > previousBid && samePlayer && screen === "auction" && activePlayerId && !soldStamp) {
+      bidTimerRef.current?.addSeconds(BID_EXTENSION_SECONDS);
+    }
+  }, [currentBid, activePlayerId, screen, soldStamp]);
 
   // SOLD punch sequence: slam + ink burst + impact shake (card stays visible)
   useEffect(() => {
@@ -433,7 +498,11 @@ export default function App() {
   };
 
   useEffect(() => { if (!activePlayerId) drawWheel(wheelRotation, availablePlayers); }, [wheelRotation, availablePlayers.length, players, activePlayerId]);
-  useEffect(() => () => { if (spinReq.current) cancelAnimationFrame(spinReq.current); }, []);
+  useEffect(() => () => {
+    if (spinReq.current) cancelAnimationFrame(spinReq.current);
+    if (nextSpinTimeoutRef.current) clearTimeout(nextSpinTimeoutRef.current);
+    if (nextSpinIntervalRef.current) clearInterval(nextSpinIntervalRef.current);
+  }, []);
 
   // ---------- actions ----------
   const resetAuctionRuntime = () => {
@@ -472,10 +541,16 @@ export default function App() {
     }
     // keep numbers stable; only fill missing/invalid numbers
     const used = new Set();
-    let nextNum = next.reduce((m,p)=>Math.max(m, Number(p.number)||0), 0) + 1;
+    let nextNum = next.reduce((m,p)=> {
+      const number = Number(p.number);
+      return Number.isSafeInteger(number) ? Math.max(m, number) : m;
+    }, 0) + 1;
     next = next.map((p) => {
       let n = Number(p.number);
-      if (!Number.isFinite(n) || n <= 0 || used.has(n)) { n = nextNum++; }
+      if (!Number.isSafeInteger(n) || n <= 0 || used.has(n)) {
+        while (used.has(nextNum)) nextNum += 1;
+        n = nextNum++;
+      }
       used.add(n);
       return { ...p, number: n };
     });
@@ -530,6 +605,29 @@ export default function App() {
   };
 
   const updatePlayer = (id, patch) => { if (!isAdmin) return; setPlayers(prev => prev.map(p => p.id === id ? {...p, ...patch} : p)); };
+  const updatePlayerNumber = (id, value) => {
+    const number = Number(value);
+    const player = players.find(p => p.id === id);
+    const clearDraft = () => setPlayerNumberDrafts(prev => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+
+    if (!player || !Number.isSafeInteger(number) || number < 1) {
+      toast("Wheel number must be a positive whole number.", "err");
+      clearDraft();
+      return;
+    }
+    if (players.some(p => p.id !== id && p.number === number)) {
+      toast(`Wheel number ${number} is already assigned.`, "err");
+      clearDraft();
+      return;
+    }
+
+    updatePlayer(id, { number });
+    clearDraft();
+  };
   const updateTeam = (id, patch) => { if (!isAdmin) return; setTeams(prev => prev.map(t => t.id === id ? {...t, ...patch} : t)); };
 
   const photoUrlForNumber = (number) => `/api/players/${encodeURIComponent(number)}/photo?v=${Date.now()}`;
@@ -551,18 +649,22 @@ export default function App() {
 
   useEffect(() => { refreshPhotoMap(); }, []);
 
-  const handlePhoto = async (playerId, file) => {
+  const handlePhoto = async (playerId, file, { quiet = false } = {}) => {
     if (!requireAdmin()) return;
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) { toast("Image too large (max 3MB).", "err"); return; }
+    if (!file.type.startsWith("image/")) { if (!quiet) toast("Choose an image file.", "err"); return "failed"; }
+    if (file.size > 3 * 1024 * 1024) { if (!quiet) toast("Image too large (max 3MB).", "err"); return "failed"; }
     const player = players.find(p => p.id === playerId);
     if (!player) return;
 
     // local preview immediately
+    let local = "";
     try {
-      const local = await fileToDataUrl(file);
+      local = await fileToDataUrl(file);
       updatePlayer(playerId, { photo: local });
-    } catch {}
+    } catch {
+      if (!quiet) toast("Could not read the selected photo.", "err");
+    }
 
     // persist to MongoDB via API (linked by player number)
     try {
@@ -572,10 +674,67 @@ export default function App() {
       const res = await fetch(`/api/players/${encodeURIComponent(player.number)}/photo`, { method: "POST", body: fd });
       if (!res.ok) throw new Error(await res.text() || "Upload failed");
       updatePlayer(playerId, { photo: photoUrlForNumber(player.number) });
-      toast(`Photo linked to #${player.number}`);
+      if (!quiet) toast(`Photo linked to #${player.number}`);
+      return "uploaded";
     } catch {
-      toast("Saved locally, but DB upload failed (check server/Mongo).", "err");
+      if (!quiet) toast("Saved locally, but DB upload failed (check server/Mongo).", "err");
+      return local ? "local" : "failed";
     }
+  };
+
+  const uploadPhotosByNumber = async (files) => {
+    if (!requireAdmin()) return;
+    const playerByNumber = new Map(players.map(player => [player.number, player]));
+    const usedNumbers = new Set();
+    const skipped = [];
+    let uploaded = 0;
+    let localOnly = 0;
+
+    for (const file of Array.from(files || [])) {
+      const match = file.name.match(/^(\d+)(?:[\s_-].*)?\.[^.]+$/);
+      if (!match) {
+        skipped.push(file.name);
+        continue;
+      }
+
+      const number = Number(match[1]);
+      const player = playerByNumber.get(number);
+      if (!player || usedNumbers.has(number)) {
+        skipped.push(file.name);
+        continue;
+      }
+      usedNumbers.add(number);
+
+      const result = await handlePhoto(player.id, file, { quiet: true });
+      if (result === "uploaded") uploaded += 1;
+      else if (result === "local") localOnly += 1;
+      else skipped.push(file.name);
+    }
+
+    if (uploaded > 0) toast(`Uploaded ${uploaded} photo(s) to their wheel numbers.`);
+    if (localOnly > 0) toast(`${localOnly} photo(s) are saved in this browser only; server upload failed.`, "err");
+    if (skipped.length > 0) {
+      toast(`${skipped.length} photo file(s) skipped. Each filename must start with an existing wheel number.`, "err");
+    }
+  };
+
+  const removePlayerPhoto = async (playerId) => {
+    if (!requireAdmin()) return;
+    const player = players.find(p => p.id === playerId);
+    if (!player?.photo) return;
+
+    if (player.photo.startsWith("/api/players/")) {
+      try {
+        const res = await fetch(`/api/players/${encodeURIComponent(player.number)}/photo`, { method: "DELETE" });
+        if (!res.ok) throw new Error("Photo delete request failed");
+      } catch {
+        toast("Could not remove the stored photo. Check the server connection.", "err");
+        return;
+      }
+    }
+
+    updatePlayer(playerId, { photo: "" });
+    toast(`Photo removed from #${player.number}`);
   };
 
   const handleTeamLogo = async (teamId, file) => {
@@ -626,13 +785,23 @@ export default function App() {
     if (!requireAdmin()) return;
     const rows = parseBulkPlayers(bulkText);
     if (!rows.length) { toast("Paste at least one player line.", "err"); return; }
+    let reassignedCount = 0;
     setPlayers(prev => {
       const next = [...prev];
       const used = new Set(next.map(p => Number(p.number)).filter(n=>Number.isFinite(n)));
+      const reserved = new Set();
+      rows.forEach(r => {
+        const number = Number(r.num);
+        if (Number.isSafeInteger(number) && number > 0 && !used.has(number)) reserved.add(number);
+      });
       let nextNum = next.reduce((m,p)=>Math.max(m, Number(p.number)||0), 0) + 1;
       rows.forEach(r => {
         let n = Number(r.num);
-        if (!Number.isFinite(n) || n <= 0 || used.has(n)) n = nextNum++;
+        if (!Number.isSafeInteger(n) || n <= 0 || used.has(n)) {
+          if (Number.isSafeInteger(n) && n > 0) reassignedCount += 1;
+          while (used.has(nextNum) || reserved.has(nextNum)) nextNum += 1;
+          n = nextNum++;
+        }
         used.add(n);
         next.push({
           id: `p-${uid()}`,
@@ -650,6 +819,7 @@ export default function App() {
     });
     setBulkText("");
     toast(`Added ${rows.length} player(s)`);
+    if (reassignedCount > 0) toast(`${reassignedCount} duplicate wheel number(s) were reassigned. Check each row before uploading photos.`, "err");
   };
 
   const bulkReplacePlayers = () => {
@@ -660,10 +830,12 @@ export default function App() {
       if (!confirm("This will replace the player list (and clear sales/assignments). Continue?")) return;
     }
     const used = new Set();
+    let reassignedCount = 0;
     let nextNum = 0;
     const next = rows.map((r, i) => {
       let n = Number(r.num);
       if (!Number.isFinite(n) || n <= 0 || used.has(n)) {
+        if (Number.isSafeInteger(n) && n > 0) reassignedCount += 1;
         // assign after scan
         n = null;
       } else {
@@ -694,6 +866,7 @@ export default function App() {
     setPlayers(finalPlayers);
     setBulkText("");
     toast(`Replaced player list with ${finalPlayers.length} player(s)`);
+    if (reassignedCount > 0) toast(`${reassignedCount} duplicate wheel number(s) were reassigned. Check each row before uploading photos.`, "err");
   };
 
   const addSinglePlayer = () => {
@@ -740,11 +913,13 @@ export default function App() {
   const markSold = () => {
     if (!requireAdmin()) return;
     if (!activePlayer) return;
+    if (soldStampRef.current) return;
     if (!selectedTeam) { toast("Select a team first.", "err"); return; }
     if (currentBid < activePlayer.basePrice) { toast("Bid is below base value.", "err"); return; }
     if (selectedTeam.balance < currentBid) { toast(`${selectedTeam.name} doesn't have enough balance.`, "err"); return; }
 
     // deduct points from team, assign player
+    soldStampRef.current = true;
     setTeams(prev => prev.map(t => t.id === selectedTeam.id ? { ...t, balance: t.balance - currentBid } : t));
     setPlayers(prev => prev.map(p => p.id === activePlayer.id ? { ...p, status:"sold", soldTo: selectedTeam.id, soldAmount: currentBid } : p));
     setLastSold({ playerId: activePlayer.id, name: activePlayer.name, number: activePlayer.number, amount: currentBid, teamId: selectedTeam.id, teamName: selectedTeam.name, photo: activePlayer.photo });
@@ -755,6 +930,7 @@ export default function App() {
     setConfettiOn(true);
     sfx("sold");
     toast(`${activePlayer.name} SOLD to ${selectedTeam.name} for ${money(currentBid)} pts`);
+    scheduleNextSpin();
     // punch then tuck is driven by soldStamp effect; clear card after animation
     setTimeout(()=>setConfettiOn(false), 1800);
     setTimeout(()=>setFlashTeamId(null), 1000);
@@ -770,6 +946,7 @@ export default function App() {
     sfx("unsold");
     toast(`${activePlayer.name} moved to Unsold`, "err");
     resetAuctionRuntime();
+    scheduleNextSpin();
     setTimeout(()=>setJustUnsoldId(null), 800);
   };
 
@@ -800,6 +977,7 @@ export default function App() {
   const undoLastSale = () => {
     if (!requireAdmin()) return;
     if (!lastSold) { toast("No sale to undo.", "err"); return; }
+    clearNextSpinSchedule();
     const { playerId, amount, teamId } = lastSold;
     setPlayers(prev => prev.map(p => p.id === playerId ? { ...p, status:"available", soldTo:null, soldAmount:0 } : p));
     setTeams(prev => prev.map(t => t.id === teamId ? { ...t, balance: t.balance + amount } : t));
@@ -813,6 +991,7 @@ export default function App() {
   const resetAll = () => {
     if (!requireAdmin()) return;
     if (!confirm("Reset everything (players, teams, sales)?")) return;
+    clearNextSpinSchedule();
     const ps = seedPlayers(12);
     const ts = seedTeams(8, DEFAULT_PURSE);
     setPlayers(ps); setTeams(ts);
@@ -830,8 +1009,8 @@ export default function App() {
     });
     const csv = rows.map(r => r.map(v => `"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\n");
     const blob = new Blob([csv], {type:"text/csv"});
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "winter-cup-2026-auction.csv"; a.click();
-    URL.revokeObjectURL(a.href);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "winter-cup-2026-auction.csv";     a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 0);
   };
   // sync refs for spin animation (avoid stale closures)
   useEffect(()=>{ rotRef.current = wheelRotation; }, [wheelRotation]);
@@ -879,6 +1058,47 @@ export default function App() {
     runSpinAnimation({ startRot, finalRot: final, duration, winner });
   };
 
+  const clearNextSpinSchedule = () => {
+    if (nextSpinTimeoutRef.current !== null) {
+      clearTimeout(nextSpinTimeoutRef.current);
+      nextSpinTimeoutRef.current = null;
+    }
+    if (nextSpinIntervalRef.current !== null) {
+      clearInterval(nextSpinIntervalRef.current);
+      nextSpinIntervalRef.current = null;
+    }
+    setNextSpinIn(0);
+  };
+
+  const scheduleNextSpin = () => {
+    clearNextSpinSchedule();
+    setNextSpinIn(NEXT_SPIN_DELAY_MS / 1000);
+    nextSpinIntervalRef.current = setInterval(
+      () => setNextSpinIn(seconds => Math.max(0, seconds - 1)),
+      1000
+    );
+    nextSpinTimeoutRef.current = setTimeout(() => {
+      nextSpinTimeoutRef.current = null;
+      if (nextSpinIntervalRef.current !== null) {
+        clearInterval(nextSpinIntervalRef.current);
+        nextSpinIntervalRef.current = null;
+      }
+      setNextSpinIn(0);
+      activeRef.current = null;
+      soldStampRef.current = false;
+      setActivePlayerId(null);
+      setSelectedTeamId(null);
+      setSoldStamp(false);
+
+      if (availRef.current.length > 0) {
+        setShowEnded(false);
+        spinRef.current();
+      } else {
+        setShowEnded(true);
+      }
+    }, NEXT_SPIN_DELAY_MS);
+  };
+
   const requireAdmin = () => {
     if (!isAdmin) { toast("Viewer mode is read-only", "err"); return false; }
     return true;
@@ -894,15 +1114,37 @@ export default function App() {
     }
   }, [currentBid, teams, selectedTeamId]);
 
-  const startAuction = () => { setScreen("auction"); window.scrollTo({top:0, behavior:"smooth"}); };
+  const navigateViewerScreen = (nextScreen) => {
+    const url = new URL(window.location.href);
+    if (nextScreen === "landing") url.searchParams.delete("page");
+    else url.searchParams.set("page", nextScreen);
+    const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+    if (nextUrl !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+      window.history.pushState({ screen: nextScreen }, "", nextUrl);
+    }
+    setScreen(nextScreen);
+  };
+  const startAuction = () => {
+    if (isViewer) navigateViewerScreen("auction");
+    else setScreen("auction");
+    window.scrollTo({top:0, behavior:"smooth"});
+  };
   const goSetup = () => { if (isSpinning) return; setScreen("setup"); };
-  const goTeams = () => { if (isSpinning) return; setScreen("teams"); };
+  const goTeams = () => {
+    if (isSpinning) return;
+    if (isViewer) navigateViewerScreen("teams");
+    else setScreen("teams");
+  };
 
   const goHome = () => {
-    window.history.replaceState({}, "", (window.location.pathname.replace(/\/admin\/?$/i, "/") || "/"));
+    if (/\/admin\/?$/i.test(window.location.pathname)) {
+      window.history.replaceState({}, "", window.location.pathname.replace(/\/admin\/?$/i, "/") || "/");
+    } else if (isViewer) {
+      navigateViewerScreen("landing");
+    }
     setLoginError("");
     setMode("viewer");
-    setScreen("auction");
+    setScreen("landing");
   };
   const submitAdminLogin = (e) => {
     e?.preventDefault?.();
@@ -912,7 +1154,6 @@ export default function App() {
       sessionStorage.setItem("wc_admin_authed", "1");
       setAdminAuthed(true);
       setLoginError("");
-      setShowAdminLogin(false);
       window.history.replaceState({}, "", "/admin");
       setMode("admin");
       setScreen("setup");
@@ -923,12 +1164,13 @@ export default function App() {
     }
   };
   const logoutAdmin = () => {
+    clearNextSpinSchedule();
     sessionStorage.removeItem("wc_admin_authed");
     setAdminAuthed(false);
     setAdminPinInput("");
     setAdminEmailInput("");
     setLoginError("");
-    window.history.replaceState({}, "", "/");
+    window.history.replaceState({}, "", "/?page=auction");
     setMode("viewer");
     setScreen("auction");
   };
@@ -989,6 +1231,7 @@ export default function App() {
   // fix nextAfterSold to use ref-based spin
   const nextSpin = () => {
     if (!requireAdmin()) return;
+    clearNextSpinSchedule();
     // clear refs immediately so spin guard doesn't see stale active player
     activeRef.current = null;
     soldStampRef.current = false;
@@ -1002,14 +1245,47 @@ export default function App() {
   };
 
   const soldStampPlayer = soldStamp ? activePlayer : null;
-  const canSpin = !isSpinning && (!activePlayer || soldStamp) && availablePlayers.length > 0;
+  const canSpin = !isSpinning && nextSpinIn === 0 && (!activePlayer || soldStamp) && availablePlayers.length > 0;
 
   // ---------- UI ----------
+  if (isViewer && screen === "landing") {
+    return (
+      <main className="landing-page">
+        <section className="landing-stage" aria-label="Winter Cup 2026 auction landing">
+          <div className="landing-content">
+            <div className="landing-season"><i className="fa-solid fa-snowflake"></i> Season Draft · {teams.length} Teams</div>
+            <h1>Select Your<br />Tournament Stage</h1>
+            <p className="landing-lead">Launch the live player pool and number picker wheel or review upcoming Winter Cup fixtures.</p>
+
+            <button className="draft-card" onClick={startAuction}>
+              <span>
+                <small>Enter Draft Room</small>
+                <strong>Winter Cup 2026</strong>
+                <em>{players.length} Players · {teams.length} Teams · {fmt(defaultBudget)} pts cap</em>
+              </span>
+              <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </button>
+
+            <button className="tournament-card" onClick={goTeams}>
+              <span>
+                <small>Tournament Calendar</small>
+                <strong>Upcoming Events</strong>
+                <em>Fixtures, Qualifiers &amp; Finals</em>
+              </span>
+              <i className="fa-solid fa-calendar-days" aria-hidden="true"></i>
+            </button>
+          </div>
+        </section>
+
+      </main>
+    );
+  }
+
   return (
-    <div className={`app ${printTeamId ? "print-single-team" : ""}`}>
+    <div className={`app ${printTeamId ? "print-single-team" : ""} ${screen === "auction" ? "auction-screen" : ""}`}>
       <div className="topbar no-print">
         <div className="brand">
-          <div className="brand-mark"><i className="fa-solid fa-snowflake"></i></div>
+          <div className="brand-mark"><img src={wc2026Logo} alt="Winter Cup 2026" /></div>
           <div>
             <span className="brand-kicker">{isViewer ? "Live Auction Viewer" : "Admin Control Panel"}</span>
             <h1 className="brand-title">Winter Cup <span>2026</span></h1>
@@ -1052,19 +1328,17 @@ export default function App() {
           <div className="landing-hero panel panel-pad" style={{maxWidth:620}}>
             <div className="landing-kicker"><i className="fa-solid fa-lock"></i> Admin Access</div>
             <h2 className="landing-title">Admin <span className="accent">Login</span></h2>
-            <p className="panel-sub" style={{maxWidth:560}}>This page controls the live auction. Viewers should use the home page.</p>
             <form onSubmit={submitAdminLogin} className="login-form" style={{marginTop:18}}>
               <label className="label" style={{marginBottom:6}}>Admin Email</label>
-              <input className="field" type="email" value={adminEmailInput} onChange={e=>setAdminEmailInput(e.target.value)} placeholder="admin@wintercup.com" autoFocus />
+              <input className="field" type="email" value={adminEmailInput} onChange={e=>setAdminEmailInput(e.target.value)} placeholder="Email address" autoFocus />
               <label className="label" style={{marginBottom:6, marginTop:6}}>PIN</label>
-              <input className="field mono" type="password" value={adminPinInput} onChange={e=>setAdminPinInput(e.target.value)} placeholder="Enter PIN" />
+              <input className="field mono" type="password" value={adminPinInput} onChange={e=>setAdminPinInput(e.target.value)} placeholder="PIN" />
               {loginError && <div className="login-error">{loginError}</div>}
               <div className="row">
                 <button type="submit" className="btn btn-primary" style={{flex:1}}><i className="fa-solid fa-right-to-bracket"></i> Login</button>
                 <button type="button" className="btn btn-ghost" onClick={goHome}><i className="fa-solid fa-house"></i> Go to Viewer</button>
               </div>
             </form>
-            <div className="muted mt-16" style={{fontSize:11}}>Default: <span className="mono">{ADMIN_EMAIL}</span> / <span className="mono">{ADMIN_PIN}</span></div>
           </div>
         </div>
       ) : (
@@ -1079,8 +1353,8 @@ export default function App() {
 
       {isViewer && (
       <div className="nav no-print">
-        <button className={screen==="auction"?"active":""} onClick={()=>setScreen("auction")}><i className="fa-solid fa-tower-broadcast"></i> Live Auction</button>
-        <button className={screen==="teams"?"active":""} onClick={()=>setScreen("teams")}><i className="fa-solid fa-users"></i> Teams & Squads <span className="nav-badge">{soldCount}</span></button>
+        <button className={screen==="auction"?"active":""} onClick={startAuction}><i className="fa-solid fa-tower-broadcast"></i> Live Auction</button>
+        <button className={screen==="teams"?"active":""} onClick={goTeams}><i className="fa-solid fa-users"></i> Teams & Squads <span className="nav-badge">{soldCount}</span></button>
         <span className="chip chip-muted" style={{marginLeft:"auto"}}><i className="fa-solid fa-eye"></i> Watch-only (your view only)</span>
       </div>
       )}
@@ -1168,16 +1442,23 @@ export default function App() {
 
               <div className="panel" style={{padding:14, marginBottom:14, background:"rgba(7,43,39,.35)"}}>
                 <div className="label">Quick Add Players (paste list)</div>
+                <p className="panel-sub" style={{margin:"0 0 8px"}}>
+                  Enter one player per line: wheel number, name, role, base value. Upload images named with the matching wheel number, or use Photo #N on a player row.
+                </p>
                 <textarea
                   className="field"
                   style={{minHeight:96, resize:"vertical", lineHeight:1.45}}
-                  placeholder={"One per line. Formats:\nName\nName, Role\nName, Role, Base\n12, Name, Role, Base"}
+                  aria-label="Player list"
                   value={bulkText}
                   onChange={e=>setBulkText(e.target.value)}
                 />
                 <div className="row mt-8" style={{justifyContent:"space-between"}}>
-                  <div className="muted" style={{fontSize:11}}>Tip: paste 88 names at once, then add photos only for key players.</div>
+                  <div className="muted" style={{fontSize:11}}>Photo uploads are linked to the wheel number shown on each player row.</div>
                   <div className="row">
+                    <label className="btn btn-ghost btn-sm" style={{cursor:"pointer"}}>
+                      <i className="fa-solid fa-images"></i> Upload Numbered Photos
+                      <input type="file" accept="image/*" multiple style={{display:"none"}} onChange={async e=>{const input=e.currentTarget; await uploadPhotosByNumber(input.files); input.value="";}} />
+                    </label>
                     <button className="btn btn-ghost btn-sm" onClick={bulkAddPlayers}><i className="fa-solid fa-user-plus"></i> Add List</button>
                     <button className="btn btn-danger btn-sm" onClick={bulkReplacePlayers}><i className="fa-solid fa-file-import"></i> Replace List</button>
                   </div>
@@ -1189,8 +1470,9 @@ export default function App() {
                   <div className={`player-row ${justSoldId===p.id?"just-sold":""} ${justUnsoldId===p.id?"just-unsold":""}`} key={p.id}>
                     <div style={{display:"flex", flexDirection:"column", gap:6, alignItems:"center"}}>
                       <div className="num-badge">#{p.number}</div>
-                      <input className="field mono" type="number" min="1" style={{width:72,padding:"6px 8px",textAlign:"center"}} value={p.number}
-                        onChange={e=>updatePlayer(p.id,{number: Math.max(1, parseInt(e.target.value||"1",10)||1)})} title="Wheel number" />
+                      <input className="field mono" type="number" min="1" style={{width:72,padding:"6px 8px",textAlign:"center"}} value={playerNumberDrafts[p.id] ?? p.number}
+                        onChange={e=>setPlayerNumberDrafts(prev=>({...prev,[p.id]:e.target.value}))}
+                        onBlur={e=>updatePlayerNumber(p.id,e.currentTarget.value)} title={p.photo ? "Remove the photo before changing this wheel number" : "Wheel number"} disabled={Boolean(p.photo)} />
                     </div>
                     {p.photo ? <img className="mini-avatar" src={p.photo} alt={p.name} /> : <div className="mini-avatar">{initials(p.name)}</div>}
                     <div className="row-main">
@@ -1204,9 +1486,10 @@ export default function App() {
                     </div>
                     <div className="row-actions" style={{flexDirection:"column", alignItems:"flex-end"}}>
                       <label className="btn btn-ghost btn-sm" style={{cursor:"pointer"}}>
-                        <i className="fa-solid fa-camera"></i> Photo
-                        <input type="file" accept="image/*" style={{display:"none"}} onChange={e=>handlePhoto(p.id, e.target.files?.[0])} />
+                        <i className="fa-solid fa-camera"></i> Photo #{p.number}
+                        <input type="file" accept="image/*" style={{display:"none"}} onChange={e=>{const input=e.currentTarget;const file=input.files?.[0];input.value="";handlePhoto(p.id,file);}} />
                       </label>
+                      {p.photo && <button className="btn btn-ghost btn-sm" onClick={()=>removePlayerPhoto(p.id)}>Remove Photo</button>}
                       <span className={`chip ${p.status==="sold"?"chip-amber":p.status==="unsold"?"chip-danger":"chip-ok"}`}>{p.status}</span>
                     </div>
                   </div>
@@ -1276,7 +1559,7 @@ export default function App() {
             <div className="spread">
               <div>
                 <h3 className="panel-title" style={{fontSize:22}}>Danger <span className="accent">Zone</span></h3>
-                <p className="panel-sub">Reset demo data if you want to start a fresh auction.</p>
+                <p className="panel-sub">Reset auction data and restore the initial setup.</p>
               </div>
               <button className="btn btn-danger" onClick={resetAll}><i className="fa-solid fa-rotate-left"></i> Reset All Data</button>
             </div>
@@ -1284,7 +1567,8 @@ export default function App() {
         </div>
       )}
       {screen === "auction" && (
-        <div className="stack">
+        <div className="stack auction-page">
+          <AuctionProgress sold={soldPlayers.length} unsold={unsoldPlayers.length} total={players.length} />
           {!activePlayer ? (
           <div className="auction-live-layout single">
             <div className="auction-wheel-pane panel panel-pad">
@@ -1308,7 +1592,7 @@ export default function App() {
                 {isAdmin ? (
                 <button id="spin-trigger" className="spin-btn" onClick={doSpin} disabled={!canSpin}>
                   <i className={`fa-solid ${isSpinning ? "fa-spinner fa-spin" : "fa-bolt"}`}></i>
-                  {isSpinning ? "SPINNING..." : "SPIN NEXT PLAYER"}
+                  {isSpinning ? "SPINNING..." : nextSpinIn > 0 ? `NEXT SPIN IN ${nextSpinIn}s` : "SPIN NEXT PLAYER"}
                 </button>
                 ) : (
                 <div className="viewer-live-pill"><i className="fa-solid fa-broadcast-tower"></i> {isSpinning ? "Wheel Spinning..." : "Waiting for next spin"}</div>
@@ -1373,7 +1657,6 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-            </div>
 
             <div className="panel panel-pad auction-bid-center">
               <div className="panel-head">
@@ -1383,12 +1666,23 @@ export default function App() {
                 </div>
                 {activePlayer && <span className="chip chip-amber">On Block</span>}
               </div>
+              <div className="auction-bid-timer">
+                <div className="auction-bid-timer-copy">
+                  <strong>Bidding Countdown</strong>
+                  <span>Adds 5 seconds for each bid</span>
+                </div>
+                <CircularCountdownTimer
+                  ref={bidTimerRef}
+                  initialSeconds={BID_TIMER_SECONDS}
+                  onExpire={() => { if (isAdmin) markUnsold(); }}
+                />
+              </div>
               <div className="stack">
                   <div className="bid-panel">
                     <div className="bid-display">
                       <div className="bid-label">Current Bid</div>
                       <div className={`bid-value ${bidBumpKey ? "bump":""}`} key={bidBumpKey}>{fmt(currentBid)}</div>
-                      <div className="bid-sub">points {selectedTeam ? <>? selected: <strong>{selectedTeam.name}</strong></> : "? select a team below"}</div>
+                      <div className="bid-sub">Points {selectedTeam ? <>selected: <strong>{selectedTeam.name}</strong></> : "- select a team below"}</div>
                     </div>
 
                     {isAdmin ? (
@@ -1456,58 +1750,20 @@ export default function App() {
                         <div className="spread">
                           <div>
                             <div style={{fontWeight:800, fontSize:16, marginBottom:4}}><i className="fa-solid fa-circle-check" style={{color:"var(--amber)"}}></i> Sold to {lastSold?.teamName}</div>
-                            <div className="muted" style={{fontSize:13}}>Amount: <span className="mono" style={{color:"var(--amber)"}}>{fmt(lastSold?.amount||0)} pts</span> ? Added to team roster and points deducted.</div>
+                            <div className="muted" style={{fontSize:13}}>Amount: <span className="mono" style={{color:"var(--amber)"}}>{fmt(lastSold?.amount||0)} pts</span>. Added to team roster and points deducted.</div>
+                            {nextSpinIn > 0 && <div className="muted" style={{fontSize:12,marginTop:4}}>Next player spins in {nextSpinIn} seconds.</div>}
                           </div>
-                          {isAdmin && <button className="btn btn-primary" onClick={nextSpin}><i className="fa-solid fa-forward"></i> Next Spin</button>}
+                          {isAdmin && <button className="btn btn-primary" onClick={nextSpin}><i className="fa-solid fa-forward"></i> Spin Now</button>}
                         </div>
                       </div>
                     )}
                   </div>
               </div>
             </div>
+            </div>
           </div>
           )}
 
-          <div className="grid-2">
-            <div className="panel panel-pad">
-              <div className="grid-2-eq">
-                <div className="panel panel-pad" style={{background:"rgba(7,43,39,.35)"}}>
-                  <div className="label">Last Sold</div>
-                  {lastSold ? (
-                    <div className="row" style={{alignItems:"center"}}>
-                      {lastSold.photo ? <img className="mini-avatar" src={lastSold.photo} alt={lastSold.name} style={{width:56,height:56,borderRadius:14}}/> : <div className="mini-avatar" style={{width:56,height:56,borderRadius:14}}>{initials(lastSold.name)}</div>}
-                      <div style={{minWidth:0}}>
-                        <div className="row-name">#{lastSold.number} {lastSold.name}</div>
-                        <div className="row-sub">{lastSold.teamName} • <span className="mono" style={{color:"var(--amber)"}}>{fmt(lastSold.amount)} pts</span></div>
-                      </div>
-                    </div>
-                  ) : <div className="muted" style={{fontSize:13}}>No sales yet.</div>}
-                  {isAdmin && lastSold && <button className="btn btn-ghost btn-sm mt-16" onClick={undoLastSale}><i className="fa-solid fa-rotate-left"></i> Undo last sale</button>}
-                </div>
-                <div className="panel panel-pad" style={{background:"rgba(7,43,39,.35)"}}>
-                  <div className="label">Unsold Pool</div>
-                  <div className="spread">
-                    <div className="muted" style={{fontSize:13}}>{unsoldPlayers.length} player(s) waiting for re-entry</div>
-                    {isAdmin && <button className="btn btn-ghost btn-sm" onClick={requeueUnsold} disabled={!unsoldPlayers.length}><i className="fa-solid fa-recycle"></i> Re-queue all</button>}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="panel panel-pad">
-              <div className="panel-head">
-                <div>
-                  <h3 className="panel-title" style={{fontSize:24}}>Auction <span className="accent">Status</span></h3>
-                  <p className="panel-sub">Quick live overview.</p>
-                </div>
-              </div>
-              <div className="stack">
-                <div className="stat"><div className="stat-k">Current</div><div className="stat-v off" style={{fontSize:20}}>{activePlayer ? ("#"+activePlayer.number+" "+activePlayer.name) : "Waiting for spin"}</div></div>
-                <div className="stat"><div className="stat-k">Bid</div><div className="stat-v">{activePlayer ? fmt(currentBid) : "-"}</div></div>
-                <div className="stat"><div className="stat-k">Selected Team</div><div className="stat-v off" style={{fontSize:20}}>{selectedTeam ? selectedTeam.name : "-"}</div></div>
-              </div>
-            </div>
-          </div>
         </div>
       )}
       {screen === "teams" && (
