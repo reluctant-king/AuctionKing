@@ -15,6 +15,7 @@ export const seedPlayers = (count = 12) => {
       number: n,
       name: names[i] || `Player #${n}`,
       role: roles[i % roles.length],
+      place: "",
       mobile: "",
       basePrice: DEFAULT_BASE,
       photo: "", // data URL or URL; connected to number

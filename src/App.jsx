@@ -7,7 +7,7 @@ import CircularCountdownTimer from "./components/CircularCountdownTimer";
 const STORAGE_KEY = "winter-cup-2026-auction-v1";
 const BID_TIMER_SECONDS = 30;
 const BID_EXTENSION_SECONDS = 5;
-const NEXT_SPIN_DELAY_MS = 4000;
+// auto-spin removed by admin flow
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 const apiUrl = (path) => `${API_BASE}${path}`;
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -40,6 +40,13 @@ function fileToDataUrl(file) {
 
 function initials(name="") {
   return name.split(" ").filter(Boolean).map(p => p[0]).slice(0,2).join("").toUpperCase() || "?";
+}
+
+function SafeImg({ src, alt, className, style, fallback = null }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => { setBroken(false); }, [src]);
+  if (!src || broken) return fallback;
+  return <img className={className} style={style} src={src} alt={alt} onError={() => setBroken(true)} />;
 }
 
 function playTone(type="tick") {
@@ -95,6 +102,7 @@ function normalizePlayers(list, fallbackBase = DEFAULT_BASE) {
       number: n,
       name: p?.name || `Player #${n}`,
       role: p?.role || "All-Rounder",
+      place: p?.place || "",
       mobile: p?.mobile || "",
       basePrice: Number.isFinite(Number(p?.basePrice)) ? Number(p.basePrice) : fallbackBase,
       photo: p?.photo || "",
@@ -170,6 +178,7 @@ export default function App() {
   const [wheelRotation, setWheelRotation] = useState(Number.isFinite(Number(saved?.wheelRotation)) ? Number(saved.wheelRotation) : 0); // radians
   const [lastSold, setLastSold] = useState(saved?.lastSold ?? null);
   const [soldStamp, setSoldStamp] = useState(false);
+  const [auctionPaused, setAuctionPaused] = useState(Boolean(saved?.auctionPaused));
   const [revealKey, setRevealKey] = useState(0);
   const [cardFlipped, setCardFlipped] = useState(false);
   const [soldAnim, setSoldAnim] = useState(null); // null | 'punch' | 'shake' | 'tuck'
@@ -203,16 +212,13 @@ export default function App() {
   const [budgetInput, setBudgetInput] = useState(String(saved?.defaultBudget ?? DEFAULT_PURSE));
   const [baseInput, setBaseInput] = useState(String(saved?.defaultBase ?? DEFAULT_BASE));
   const [playerNumberDrafts, setPlayerNumberDrafts] = useState({});
-  const [nextSpinIn, setNextSpinIn] = useState(0);
-  const [autoSpinPaused, setAutoSpinPaused] = useState(false);
 
   const canvasRef = useRef(null);
+  const photoUploadRef = useRef(null);
   const bidTimerRef = useRef(null);
   const previousBidRef = useRef(currentBid);
   const previousBidPlayerIdRef = useRef(activePlayerId);
   const spinReq = useRef(null);
-  const nextSpinTimeoutRef = useRef(null);
-  const nextSpinIntervalRef = useRef(null);
   const lastTickRef = useRef(-1);
   const confettiRef = useRef(null);
 
@@ -227,11 +233,12 @@ export default function App() {
   const spinningRef = useRef(isSpinning);
   const activeRef = useRef(activePlayer);
   const soldStampRef = useRef(soldStamp);
+  const auctionPausedRef = useRef(auctionPaused);
 
   const snapshotRef = useRef(null);
   const getSnapshot = () => ({
     players, teams, defaultBase, defaultBudget, activePlayerId, currentBid, selectedTeamId, lastSold, soundOn,
-    soldStamp, wheelRotation: rotRef.current, showEnded,
+    soldStamp, auctionPaused, wheelRotation: rotRef.current, showEnded,
   });
   snapshotRef.current = getSnapshot();
 
@@ -248,6 +255,7 @@ export default function App() {
     if ("lastSold" in snap) setLastSold(snap.lastSold ?? null);
     // screen is local to each client (viewer/admin navigate independently)
     if (typeof snap.soldStamp === "boolean") setSoldStamp(snap.soldStamp);
+    if (typeof snap.auctionPaused === "boolean") setAuctionPaused(snap.auctionPaused);
     if (!spinningRef.current && Number.isFinite(Number(snap.wheelRotation))) {
       rotRef.current = Number(snap.wheelRotation);
       setWheelRotation(Number(snap.wheelRotation));
@@ -325,6 +333,8 @@ export default function App() {
         });
       } else if (msg.type === "REQUEST_STATE" && isAdmin) {
         bc.postMessage({ type: "STATE_UPDATE", source: clientIdRef.current, payload: snapshotRef.current });
+      } else if (msg.type === "RELOAD") {
+        window.location.reload();
       }
     };
     if (isViewer) bc.postMessage({ type: "REQUEST_STATE", source: clientIdRef.current });
@@ -348,11 +358,13 @@ export default function App() {
   // persist + broadcast (admin/source of truth). Local UI state like screen stays per-client.
   useEffect(() => {
     const snap = getSnapshot();
-    saveState({ players, teams, defaultBase, defaultBudget, activePlayerId, currentBid, selectedTeamId, lastSold, soundOn, soldStamp, wheelRotation: rotRef.current, showEnded });
-    if (isAdmin && !applyingRemote.current && bcRef.current) {
-      bcRef.current.postMessage({ type: "STATE_UPDATE", source: clientIdRef.current, payload: snap });
+    if (isAdmin) {
+      saveState({ players, teams, defaultBase, defaultBudget, activePlayerId, currentBid, selectedTeamId, lastSold, soundOn, soldStamp, auctionPaused, wheelRotation: rotRef.current, showEnded });
+      if (!applyingRemote.current && bcRef.current) {
+        bcRef.current.postMessage({ type: "STATE_UPDATE", source: clientIdRef.current, payload: snap });
+      }
     }
-  }, [players, teams, defaultBase, defaultBudget, activePlayerId, currentBid, selectedTeamId, lastSold, soundOn, soldStamp, wheelRotation, showEnded, isAdmin]);
+  }, [players, teams, defaultBase, defaultBudget, activePlayerId, currentBid, selectedTeamId, lastSold, soundOn, soldStamp, auctionPaused, wheelRotation, showEnded, isAdmin]);
 
   useEffect(() => { setPlayerCountInput(String(players.length)); }, [players.length]);
   useEffect(() => { setTeamCountInput(String(teams.length)); }, [teams.length]);
@@ -392,6 +404,7 @@ export default function App() {
     }
 
     const timerStart = setTimeout(() => {
+      if (auctionPausedRef.current) return;
       bidTimerRef.current?.start(BID_TIMER_SECONDS);
     }, 0);
     return () => {
@@ -504,8 +517,6 @@ export default function App() {
   useEffect(() => { if (!activePlayerId) drawWheel(wheelRotation, availablePlayers); }, [wheelRotation, availablePlayers.length, players, activePlayerId]);
   useEffect(() => () => {
     if (spinReq.current) cancelAnimationFrame(spinReq.current);
-    if (nextSpinTimeoutRef.current) clearTimeout(nextSpinTimeoutRef.current);
-    if (nextSpinIntervalRef.current) clearInterval(nextSpinIntervalRef.current);
   }, []);
 
   // ---------- actions ----------
@@ -529,7 +540,7 @@ export default function App() {
       const toAdd = count - next.length;
       for (let i = 0; i < toAdd; i++) {
         const n = maxNum + 1 + i;
-        next.push({ id: `p-${uid()}`, number: n, name: `Player #${n}`, role: "All-Rounder", mobile: "", basePrice: defaultBase, photo: "", status:"available", soldTo:null, soldAmount:0 });
+        next.push({ id: `p-${uid()}`, number: n, name: `Player #${n}`, role: "All-Rounder", place: "", mobile: "", basePrice: defaultBase, photo: "", status:"available", soldTo:null, soldAmount:0 });
       }
     } else if (count < next.length) {
       const toRemove = next.length - count;
@@ -644,7 +655,14 @@ export default function App() {
       if (!map || typeof map !== "object") return;
       setPlayers(prev => prev.map(p => {
         const url = map[p.number];
-        return url ? { ...p, photo: `${url}?v=${Date.now()}` } : p;
+        if (!url) {
+          if (typeof p.photo === "string" && p.photo.includes("/api/players/")) {
+            return { ...p, photo: "" };
+          }
+          return p;
+        }
+        const absolute = /^https?:\/\//i.test(url) ? url : apiUrl(url);
+        return { ...p, photo: `${absolute}?v=${Date.now()}` };
       }));
     } catch {
       // server may be offline; local preview still works
@@ -688,37 +706,51 @@ export default function App() {
 
   const uploadPhotosByNumber = async (files) => {
     if (!requireAdmin()) return;
-    const playerByNumber = new Map(players.map(player => [player.number, player]));
+    const list = Array.from(files || []);
+    if (!list.length) return;
+    const playerByNumber = new Map(players.map(player => [Number(player.number), player]));
     const usedNumbers = new Set();
     const skipped = [];
     let uploaded = 0;
     let localOnly = 0;
 
-    for (const file of Array.from(files || [])) {
-      const match = file.name.match(/^(\d+)(?:[\s_-].*)?\.[^.]+$/);
-      if (!match) {
-        skipped.push(file.name);
-        continue;
-      }
-
-      const number = Number(match[1]);
-      const player = playerByNumber.get(number);
-      if (!player || usedNumbers.has(number)) {
+    for (const file of list) {
+      const numberMatch = String(file.name).match(/^(\d+)/);
+      const number = numberMatch ? Number(numberMatch[1]) : NaN;
+      if (!Number.isSafeInteger(number) || number <= 0 || usedNumbers.has(number)) {
         skipped.push(file.name);
         continue;
       }
       usedNumbers.add(number);
 
-      const result = await handlePhoto(player.id, file, { quiet: true });
-      if (result === "uploaded") uploaded += 1;
-      else if (result === "local") localOnly += 1;
-      else skipped.push(file.name);
+      try {
+        const fd = new FormData();
+        fd.append("photo", file);
+        fd.append("name", playerByNumber.get(number)?.name || "");
+        const res = await fetch(apiUrl(`/api/players/${number}/photo`), { method: "POST", body: fd });
+        if (!res.ok) throw new Error("upload failed");
+        uploaded += 1;
+      } catch {
+        const player = playerByNumber.get(number);
+        if (player) {
+          try {
+            const local = await fileToDataUrl(file);
+            updatePlayer(player.id, { photo: local });
+            localOnly += 1;
+          } catch {
+            skipped.push(file.name);
+          }
+        } else {
+          skipped.push(file.name);
+        }
+      }
     }
 
+    await refreshPhotoMap();
     if (uploaded > 0) toast(`Uploaded ${uploaded} photo(s) to their wheel numbers.`);
     if (localOnly > 0) toast(`${localOnly} photo(s) are saved in this browser only; server upload failed.`, "err");
     if (skipped.length > 0) {
-      toast(`${skipped.length} photo file(s) skipped. Each filename must start with an existing wheel number.`, "err");
+      toast(`${skipped.length} photo file(s) skipped. Name each file with its wheel number (e.g. 12.jpg).`, "err");
     }
   };
 
@@ -727,7 +759,7 @@ export default function App() {
     const player = players.find(p => p.id === playerId);
     if (!player?.photo) return;
 
-    if (player.photo.startsWith(apiUrl("/api/players/"))) {
+    if (player.photo.includes("/api/players/")) {
       try {
         const res = await fetch(apiUrl(`/api/players/${encodeURIComponent(player.number)}/photo`), { method: "DELETE" });
         if (!res.ok) throw new Error("Photo delete request failed");
@@ -761,128 +793,231 @@ export default function App() {
   };
 
   const [bulkText, setBulkText] = useState("");
+
+  const ROLE_RULES = [
+    { test: /all[\s-]?round/i, role: "All-Rounder" },
+    { test: /wicket|keeper|\bwk\b/i, role: "Wicket-Keeper" },
+    { test: /bowl/i, role: "Bowler" },
+    { test: /bats?man|batter|batting/i, role: "Batsman" },
+  ];
+
+  const normalizeRole = (value) => {
+    const s = String(value ?? "").trim();
+    if (!s || /^[-—–]+$/.test(s)) return "";
+    const hit = ROLE_RULES.find(r => r.test.test(s));
+    return hit ? hit.role : "";
+  };
+
+  const looksLikeMobile = (value) => {
+    const digits = String(value ?? "").replace(/\D/g, "");
+    return digits.length >= 10 && digits.length <= 13;
+  };
+
+  const parseBaseToken = (value) => {
+    const cleaned = String(value ?? "").replace(/[, ]/g, "");
+    if (!/^\d+$/.test(cleaned) || cleaned.length > 7) return null;
+    return Number(cleaned);
+  };
+
+  const tokenizePlayerLine = (line) => {
+    if (line.includes("\t")) return line.split("\t").map(s => s.trim());
+    if (line.includes(",")) return line.split(",").map(s => s.trim());
+    if (/ {2,}/.test(line)) return line.split(/ {2,}/).map(s => s.trim());
+    return [line.trim()];
+  };
+
+  // Flexible parser: accepts tab/comma/double-space columns and figures out
+  // which column is the wheel number, name, role, mobile and base price.
+  // Example rows that all work:
+  //   12  Virat Sharma  Batsman  1000  9876543210
+  //   12, Virat Sharma, Batsman, 1000, 9876543210
+  //   12  Nikhil Krishnan  Neendoor  9916066863  All-Rounder
   const parseBulkPlayers = (text) => {
-    return text
+    return String(text || "")
       .split(/\r?\n/)
       .map(l => l.trim())
       .filter(Boolean)
-      .map((line, i) => {
-        // Supports: "Name", "Name,Role", "Name,Role,Base", "Name,Role,Base,Mobile",
-        // "12,Name,Role,Base", "12,Name,Role,Base,Mobile"
-        const parts = line.split(",").map(s => s.trim()).filter((s, idx, arr) => !(s==="" && idx===arr.length-1));
-        let num, name, role, base, mobile;
-        if (parts.length >= 2 && /^\d+$/.test(parts[0])) {
-          num = parseInt(parts[0],10);
-          name = parts[1] || `Player #${num}`;
-          role = parts[2] || "All-Rounder";
-          base = parts[3] ? (parseInt(parts[3],10) || defaultBase) : defaultBase;
-          mobile = parts[4] || "";
-        } else {
-          num = undefined;
-          name = parts[0] || `Player #${i+1}`;
-          role = parts[1] || "All-Rounder";
-          base = parts[2] ? (parseInt(parts[2],10) || defaultBase) : defaultBase;
-          mobile = parts[3] || "";
-        }
-        return { num, name, role, mobile, basePrice: Math.max(0, base) };
-      });
-  };
+      .filter((line) => !(/\bname\b/i.test(line) && !/\d/.test(line) && /\b(mobile|phone|role|place|number|sl|no)\b/i.test(line)))
+      .map((line) => {
+        let fields = tokenizePlayerLine(line);
+        let num;
 
-  const bulkAddPlayers = () => {
-    if (!requireAdmin()) return;
-    const rows = parseBulkPlayers(bulkText);
-    if (!rows.length) { toast("Paste at least one player line.", "err"); return; }
-    let reassignedCount = 0;
-    setPlayers(prev => {
-      const next = [...prev];
-      const used = new Set(next.map(p => Number(p.number)).filter(n=>Number.isFinite(n)));
-      const reserved = new Set();
-      rows.forEach(r => {
-        const number = Number(r.num);
-        if (Number.isSafeInteger(number) && number > 0 && !used.has(number)) reserved.add(number);
-      });
-      let nextNum = next.reduce((m,p)=>Math.max(m, Number(p.number)||0), 0) + 1;
-      rows.forEach(r => {
-        let n = Number(r.num);
-        if (!Number.isSafeInteger(n) || n <= 0 || used.has(n)) {
-          if (Number.isSafeInteger(n) && n > 0) reassignedCount += 1;
-          while (used.has(nextNum) || reserved.has(nextNum)) nextNum += 1;
-          n = nextNum++;
+        if (fields.length > 1 && /^\d{1,4}$/.test(fields[0])) {
+          num = parseInt(fields[0], 10);
+          fields = fields.slice(1);
+        } else if (fields.length === 1) {
+          const m = line.match(/^(\d{1,4})\s+(.+)$/);
+          if (m) { num = parseInt(m[1], 10); fields = [m[2]]; }
         }
-        used.add(n);
-        next.push({
-          id: `p-${uid()}`,
-          number: n,
-          name: r.name || `Player #${n}`,
-          role: r.role || "All-Rounder",
-          mobile: r.mobile || "",
-          basePrice: Number.isFinite(r.basePrice) ? r.basePrice : defaultBase,
-          photo: "",
-          status: "available",
-          soldTo: null,
-          soldAmount: 0,
+
+        let role = "";
+        let mobile = "";
+        let basePrice = null;
+        const leftovers = [];
+
+        fields.forEach((field) => {
+          const f = String(field ?? "").trim();
+          if (!f || /^[-—–]+$/.test(f)) return;
+          if (!role) {
+            const r = normalizeRole(f);
+            if (r) { role = r; return; }
+          }
+          if (!mobile && looksLikeMobile(f)) { mobile = f; return; }
+          if (basePrice === null) {
+            const b = parseBaseToken(f);
+            if (b !== null) { basePrice = b; return; }
+          }
+          leftovers.push(f);
         });
-      });
-      return next;
-    });
-    setBulkText("");
-    toast(`Added ${rows.length} player(s)`);
-    if (reassignedCount > 0) toast(`${reassignedCount} duplicate wheel number(s) were reassigned. Check each row before uploading photos.`, "err");
+
+        return {
+          num,
+          name: leftovers[0] || (num ? `Player #${num}` : ""),
+          place: leftovers.slice(1).join(" "),
+          role,
+          mobile,
+          basePrice: basePrice === null ? defaultBase : Math.max(0, basePrice),
+        };
+      })
+      .filter(r => r.name || Number.isSafeInteger(r.num));
   };
 
-  const bulkReplacePlayers = () => {
-    if (!requireAdmin()) return;
+  // Merge-by-wheel-number import: updates existing players in place (keeping
+  // their photo and sold status) and only appends rows with new numbers.
+  const bulkAddPlayers = () => {
+    if (!requireAdmin()) return false;
     const rows = parseBulkPlayers(bulkText);
-    if (!rows.length) { toast("Paste at least one player line.", "err"); return; }
-    if (players.some(p => p.status === "sold")) {
-      if (!confirm("This will replace the player list (and clear sales/assignments). Continue?")) return;
-    }
-    const used = new Set();
-    let reassignedCount = 0;
-    let nextNum = 0;
-    const next = rows.map((r, i) => {
-      let n = Number(r.num);
-      if (!Number.isFinite(n) || n <= 0 || used.has(n)) {
-        if (Number.isSafeInteger(n) && n > 0) reassignedCount += 1;
-        // assign after scan
-        n = null;
-      } else {
-        used.add(n);
-      }
-      return { ...r, number: n };
+    if (!rows.length) { toast("Paste at least one player line.", "err"); return false; }
+
+    const numberedRows = new Map();
+    const unnumberedRows = [];
+    rows.forEach((r) => {
+      if (Number.isSafeInteger(r.num) && r.num > 0 && !numberedRows.has(r.num)) numberedRows.set(r.num, r);
+      else unnumberedRows.push(r);
     });
-    nextNum = next.reduce((m,p)=>Math.max(m, Number(p.number)||0), 0) + 1;
-    const finalPlayers = next.map((r, i) => {
-      let n = r.number;
-      if (!n) { while (used.has(nextNum)) nextNum++; n = nextNum++; used.add(n); }
+
+    let updatedCount = 0;
+    const next = players.map((p) => {
+      const row = numberedRows.get(Number(p.number));
+      if (!row) return p;
+      numberedRows.delete(Number(p.number));
+      updatedCount += 1;
       return {
+        ...p,
+        name: row.name || p.name,
+        place: row.place || p.place,
+        role: row.role || p.role,
+        mobile: row.mobile || p.mobile,
+        basePrice: Number.isFinite(row.basePrice) ? row.basePrice : p.basePrice,
+      };
+    });
+
+    const used = new Set(next.map(p => Number(p.number)).filter(n => Number.isSafeInteger(n)));
+    let nextNum = next.reduce((m, p) => Math.max(m, Number(p.number) || 0), 0) + 1;
+    let addedCount = 0;
+    let reassignedCount = 0;
+
+    [...numberedRows.values(), ...unnumberedRows].forEach((r) => {
+      let n = Number(r.num);
+      if (!Number.isSafeInteger(n) || n <= 0 || used.has(n)) {
+        if (Number.isSafeInteger(n) && n > 0) reassignedCount += 1;
+        while (used.has(nextNum)) nextNum += 1;
+        n = nextNum++;
+      }
+      used.add(n);
+      next.push({
         id: `p-${uid()}`,
         number: n,
         name: r.name || `Player #${n}`,
         role: r.role || "All-Rounder",
+        place: r.place || "",
         mobile: r.mobile || "",
         basePrice: Number.isFinite(r.basePrice) ? r.basePrice : defaultBase,
         photo: "",
         status: "available",
         soldTo: null,
         soldAmount: 0,
+      });
+      addedCount += 1;
+    });
+
+    setPlayers(next);
+    setBulkText("");
+    if (updatedCount) toast(`Updated ${updatedCount} player(s) by wheel number (photos kept).`);
+    if (addedCount) toast(`Added ${addedCount} new player(s).`);
+    if (!updatedCount && !addedCount) toast("No player rows found.", "err");
+    if (reassignedCount) toast(`${reassignedCount} duplicate/unknown wheel number(s) were reassigned.`, "err");
+    setTimeout(() => { refreshPhotoMap(); }, 0);
+    return true;
+  };
+
+  // Full replacement. Photos are preserved by wheel number (server + local),
+  // so you can paste the corrected list without losing uploaded photos.
+  const bulkReplacePlayers = () => {
+    if (!requireAdmin()) return false;
+    const rows = parseBulkPlayers(bulkText);
+    if (!rows.length) { toast("Paste at least one player line.", "err"); return false; }
+    if (players.some(p => p.status === "sold")) {
+      if (!confirm("This will replace the player list (and clear sales/assignments). Photos are kept by wheel number. Continue?")) return false;
+    }
+
+    const localPhotoByNumber = new Map();
+    players.forEach((p) => {
+      const n = Number(p.number);
+      if (Number.isSafeInteger(n) && n > 0 && p.photo) localPhotoByNumber.set(n, p.photo);
+    });
+
+    const used = new Set();
+    let reassignedCount = 0;
+    const staged = rows.map((r) => {
+      const n = Number(r.num);
+      if (!Number.isSafeInteger(n) || n <= 0 || used.has(n)) {
+        if (Number.isSafeInteger(n) && n > 0) reassignedCount += 1;
+        return { ...r, number: null };
+      }
+      used.add(n);
+      return { ...r, number: n };
+    });
+
+    let nextNum = staged.reduce((m, r) => Math.max(m, Number(r.number) || 0), 0) + 1;
+    const finalPlayers = staged.map((r) => {
+      let n = r.number;
+      if (!n) {
+        while (used.has(nextNum)) nextNum += 1;
+        n = nextNum++;
+        used.add(n);
+      }
+      return {
+        id: `p-${uid()}`,
+        number: n,
+        name: r.name || `Player #${n}`,
+        role: r.role || "All-Rounder",
+        place: r.place || "",
+        mobile: r.mobile || "",
+        basePrice: Number.isFinite(r.basePrice) ? r.basePrice : defaultBase,
+        photo: localPhotoByNumber.get(n) || "",
+        status: "available",
+        soldTo: null,
+        soldAmount: 0,
       };
     });
-    // reset team balances since sales cleared
+
     setTeams(prev => prev.map(t => ({ ...t, balance: t.budget })));
     resetAuctionRuntime();
     setLastSold(null);
     setPlayers(finalPlayers);
     setBulkText("");
-    toast(`Replaced player list with ${finalPlayers.length} player(s)`);
-    if (reassignedCount > 0) toast(`${reassignedCount} duplicate wheel number(s) were reassigned. Check each row before uploading photos.`, "err");
+    toast(`Replaced player list with ${finalPlayers.length} player(s). Photos kept by wheel number.`);
+    if (reassignedCount) toast(`${reassignedCount} duplicate/unknown wheel number(s) were reassigned.`, "err");
+    setTimeout(() => { refreshPhotoMap(); }, 0);
+    return true;
   };
 
   const addSinglePlayer = () => {
     if (!requireAdmin()) return;
     const maxNum = players.reduce((m,p)=>Math.max(m, Number(p.number)||0), 0);
     const n = maxNum + 1;
-    setPlayers(prev => [...prev, { id:`p-${uid()}`, number:n, name:`Player #${n}`, role:"All-Rounder", mobile:"", basePrice:defaultBase, photo:"", status:"available", soldTo:null, soldAmount:0 }]);
+    setPlayers(prev => [...prev, { id:`p-${uid()}`, number:n, name:`Player #${n}`, role:"All-Rounder", place:"", mobile:"", basePrice:defaultBase, photo:"", status:"available", soldTo:null, soldAmount:0 }]);
   };
 
   const removeLastAvailable = () => {
@@ -997,24 +1132,40 @@ export default function App() {
     toast("Last sale undone");
   };
 
-  const resetAll = () => {
+  const resetAll = async () => {
     if (!requireAdmin()) return;
-    if (!confirm("Reset everything (players, teams, sales)?")) return;
+    if (!confirm("Reset everything (players, teams, sales, and stored photos)?")) return;
     clearNextSpinSchedule();
+    if (spinReq.current) { cancelAnimationFrame(spinReq.current); spinReq.current = null; }
+    setIsSpinning(false);
     const ps = seedPlayers(12);
     const ts = seedTeams(8, DEFAULT_PURSE);
     setPlayers(ps); setTeams(ts);
     setDefaultBase(DEFAULT_BASE); setDefaultBudget(DEFAULT_PURSE);
     setPlayerCountInput("12"); setTeamCountInput("8"); setBudgetInput(String(DEFAULT_PURSE)); setBaseInput(String(DEFAULT_BASE));
+    setAuctionPaused(false);
+    activeRef.current = null;
+    soldStampRef.current = false;
+    spinningRef.current = false;
     resetAuctionRuntime(); setLastSold(null); setWheelRotation(0); setShowEnded(false);
-    toast("Reset complete");
+    try { localStorage.removeItem(STORAGE_KEY); } catch {}
+    let photosCleared = true;
+    try {
+      const res = await fetch(apiUrl("/api/players/photos"), { method: "DELETE" });
+      photosCleared = res.ok;
+    } catch {
+      photosCleared = false;
+    }
+    try { bcRef.current?.postMessage({ type: "RELOAD", source: clientIdRef.current }); } catch {}
+    if (!photosCleared) toast("Local auction reset, but Mongo photo cleanup failed. Check server connection.", "err");
+    window.location.reload();
   };
 
   const exportCSV = () => {
-    const rows = [["Number","Name","Role","Mobile","Base","Status","Team","Sold Amount"]];
+    const rows = [["Number","Name","Location","Role","Mobile","Base","Status","Team","Sold Amount"]];
     players.forEach(p => {
       const t = teams.find(x=>x.id===p.soldTo);
-      rows.push([p.number, p.name, p.role, p.mobile || "", p.basePrice, p.status, t?.name || "", p.soldAmount || ""]);
+      rows.push([p.number, p.name, p.place || "", p.role, p.mobile || "", p.basePrice, p.status, t?.name || "", p.soldAmount || ""]);
     });
     const csv = rows.map(r => r.map(v => `"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\n");
     const blob = new Blob([csv], {type:"text/csv"});
@@ -1027,10 +1178,20 @@ export default function App() {
   useEffect(()=>{ spinningRef.current = isSpinning; }, [isSpinning]);
   useEffect(()=>{ activeRef.current = activePlayer; }, [activePlayer]);
   useEffect(()=>{ soldStampRef.current = soldStamp; }, [soldStamp]);
+  useEffect(()=>{ auctionPausedRef.current = auctionPaused; }, [auctionPaused]);
+
+  // freeze / resume the bid countdown when the auction is paused
+  useEffect(() => {
+    const timer = bidTimerRef.current;
+    if (!timer) return;
+    if (auctionPaused) timer.pause();
+    else timer.resume();
+  }, [auctionPaused]);
 
   // patch spin to use refs
   const spinRef = useRef(null);
   spinRef.current = () => {
+    if (auctionPausedRef.current) { toast("Auction is paused. Resume to continue.", "err"); return; }
     if (spinningRef.current) return;
     if (activeRef.current && !soldStampRef.current) { toast("Finish current player (Sold/Unsold) before spinning.", "err"); return; }
     const list = availRef.current;
@@ -1067,65 +1228,21 @@ export default function App() {
     runSpinAnimation({ startRot, finalRot: final, duration, winner });
   };
 
-  const clearNextSpinTimers = () => {
-    if (nextSpinTimeoutRef.current !== null) {
-      clearTimeout(nextSpinTimeoutRef.current);
-      nextSpinTimeoutRef.current = null;
-    }
-    if (nextSpinIntervalRef.current !== null) {
-      clearInterval(nextSpinIntervalRef.current);
-      nextSpinIntervalRef.current = null;
-    }
-  };
+  const clearNextSpinSchedule = () => {};
 
-  const clearNextSpinSchedule = () => {
-    clearNextSpinTimers();
-    setNextSpinIn(0);
-    setAutoSpinPaused(false);
-  };
-
-  const startNextSpinCountdown = (seconds) => {
-    const delay = seconds * 1000;
-    nextSpinIntervalRef.current = setInterval(
-      () => setNextSpinIn(seconds => Math.max(0, seconds - 1)),
-      1000
-    );
-    nextSpinTimeoutRef.current = setTimeout(() => {
-      nextSpinTimeoutRef.current = null;
-      clearNextSpinTimers();
-      setNextSpinIn(0);
-      setAutoSpinPaused(false);
-      activeRef.current = null;
-      soldStampRef.current = false;
-      setActivePlayerId(null);
-      setSelectedTeamId(null);
-      setSoldStamp(false);
-
-      if (availRef.current.length > 0) {
-        setShowEnded(false);
-        spinRef.current();
-      } else {
-        setShowEnded(true);
-      }
-    }, delay);
-  };
-
-  const toggleNextSpinPause = () => {
-    if (!requireAdmin() || nextSpinIn <= 0) return;
-    if (autoSpinPaused) {
-      setAutoSpinPaused(false);
-      startNextSpinCountdown(nextSpinIn);
+  const toggleAuctionPause = () => {
+    if (!requireAdmin()) return;
+    if (auctionPaused) {
+      setAuctionPaused(false);
+      toast("Auction resumed");
     } else {
-      clearNextSpinTimers();
-      setAutoSpinPaused(true);
+      setAuctionPaused(true);
+      toast("Auction paused");
     }
   };
 
   const scheduleNextSpin = () => {
     clearNextSpinSchedule();
-    const seconds = NEXT_SPIN_DELAY_MS / 1000;
-    setNextSpinIn(seconds);
-    startNextSpinCountdown(seconds);
   };
 
   const requireAdmin = () => {
@@ -1278,7 +1395,7 @@ export default function App() {
   };
 
   const soldStampPlayer = soldStamp ? activePlayer : null;
-  const canSpin = !isSpinning && (nextSpinIn === 0 || autoSpinPaused) && (!activePlayer || soldStamp) && availablePlayers.length > 0;
+  const canSpin = !auctionPaused && !isSpinning && (!activePlayer || soldStamp) && availablePlayers.length > 0;
 
   // ---------- UI ----------
   if (isViewer && screen === "landing") {
@@ -1474,26 +1591,32 @@ export default function App() {
               </div>
 
               <div className="panel" style={{padding:14, marginBottom:14, background:"rgba(7,43,39,.35)"}}>
-                <div className="label">Quick Add Players (paste list)</div>
+                <div className="label">Quick Add / Update Players (paste list)</div>
                 <p className="panel-sub" style={{margin:"0 0 8px"}}>
-                  Enter one player per line: wheel number, name, role, base value, mobile number (mobile optional). Upload images named with the matching wheel number, or use Photo #N on a player row.
+                  One player per line. Columns can be separated by tabs, commas, or two spaces, and can be in any order after the wheel number. Example:{" "}
+                  <span className="mono">12&nbsp;&nbsp;Nikhil Krishnan&nbsp;&nbsp;Neendoor&nbsp;&nbsp;9916066863&nbsp;&nbsp;All-Rounder</span>.
+                  Name, location, role, base value and mobile number are detected automatically.
                 </p>
                 <textarea
                   className="field"
                   style={{minHeight:96, resize:"vertical", lineHeight:1.45}}
                   aria-label="Player list"
+                  placeholder={"12, Virat Sharma, Batsman, 1000, 9876543210\n13, Arjun Nair, Bowler, 1000"}
                   value={bulkText}
                   onChange={e=>setBulkText(e.target.value)}
                 />
                 <div className="row mt-8" style={{justifyContent:"space-between"}}>
-                  <div className="muted" style={{fontSize:11}}>Photo uploads are linked to the wheel number shown on each player row.</div>
+                  <div className="muted" style={{fontSize:11}}>
+                    {bulkText.trim() ? `${parseBulkPlayers(bulkText).length} row(s) detected. ` : ""}
+                    Import matches rows to existing players by wheel number, so corrected names keep their photos. Photos are linked by wheel number.
+                  </div>
                   <div className="row">
                     <label className="btn btn-ghost btn-sm" style={{cursor:"pointer"}}>
                       <i className="fa-solid fa-images"></i> Upload Numbered Photos
-                      <input type="file" accept="image/*" multiple style={{display:"none"}} onChange={async e=>{const input=e.currentTarget; await uploadPhotosByNumber(input.files); input.value="";}} />
+                      <input ref={photoUploadRef} type="file" accept="image/*" multiple style={{display:"none"}} onChange={async e=>{const input=e.currentTarget; await uploadPhotosByNumber(input.files); input.value="";}} />
                     </label>
-                    <button className="btn btn-ghost btn-sm" onClick={bulkAddPlayers}><i className="fa-solid fa-user-plus"></i> Add List</button>
-                    <button className="btn btn-danger btn-sm" onClick={bulkReplacePlayers}><i className="fa-solid fa-file-import"></i> Replace List</button>
+                    <button className="btn btn-primary btn-sm" onClick={bulkAddPlayers} title="Update existing wheel numbers in place and add new ones. Keeps uploaded photos."><i className="fa-solid fa-user-plus"></i> Import / Update List</button>
+                    <button className="btn btn-danger btn-sm" onClick={bulkReplacePlayers} title="Replace the whole list. Sales reset, but photos are kept by wheel number."><i className="fa-solid fa-file-import"></i> Replace All (keep photos)</button>
                   </div>
                 </div>
               </div>
@@ -1511,10 +1634,11 @@ export default function App() {
                     <div className="row-main">
                       <input className="field" style={{padding:"8px 10px", marginBottom:6}} value={p.name} onChange={e=>updatePlayer(p.id,{name:e.target.value})} placeholder="Player name" />
                       <div className="row" style={{gap:8}}>
-                        <select className="field" style={{padding:"8px 10px", maxWidth:160}} value={p.role} onChange={e=>updatePlayer(p.id,{role:e.target.value})}>
+                        <select className="field" style={{padding:"8px 10px", maxWidth:200, minWidth:170, fontSize:14}} value={p.role} onChange={e=>updatePlayer(p.id,{role:e.target.value})}>
                           {["Batsman","Bowler","All-Rounder","Wicket-Keeper"].map(r=><option key={r} value={r}>{r}</option>)}
                         </select>
                         <input className="field mono" type="number" min="0" step="50" style={{padding:"8px 10px", maxWidth:120}} value={p.basePrice} onChange={e=>updatePlayer(p.id,{basePrice: Math.max(0, parseInt(e.target.value||"0",10)||0)})} />
+                        <input className="field" style={{padding:"8px 10px", minWidth:200, maxWidth:240, fontSize:14}} value={p.place || ""} onChange={e=>updatePlayer(p.id,{place:e.target.value})} placeholder="Location" />
                         <input className="field" type="tel" inputMode="tel" style={{padding:"8px 10px", maxWidth:180}} value={p.mobile || ""} onChange={e=>updatePlayer(p.id,{mobile:e.target.value})} placeholder="Mobile number" />
                       </div>
                     </div>
@@ -1603,6 +1727,19 @@ export default function App() {
       {screen === "auction" && (
         <div className="stack auction-page">
           <AuctionProgress sold={soldPlayers.length} unsold={unsoldPlayers.length} total={players.length} />
+          {(isAdmin || auctionPaused) && (
+            <div className="auction-pause-bar">
+              {auctionPaused && (
+                <span className="chip chip-danger"><i className="fa-solid fa-pause"></i> Auction Paused</span>
+              )}
+              {isAdmin && (
+                <button className={`btn btn-sm ${auctionPaused ? "btn-primary" : "btn-danger"}`} onClick={toggleAuctionPause}>
+                  <i className={`fa-solid ${auctionPaused ? "fa-play" : "fa-pause"}`}></i>
+                  {auctionPaused ? "Resume Auction" : "Pause Auction"}
+                </button>
+              )}
+            </div>
+          )}
           {!activePlayer ? (
           <div className="auction-live-layout single">
             <div className="auction-wheel-pane panel panel-pad">
@@ -1619,20 +1756,16 @@ export default function App() {
                   <div className={`wheel-pointer ${isSpinning ? "ticking" : ""}`}></div>
                   <canvas ref={canvasRef} width={900} height={900} aria-label="Player number wheel"></canvas>
                   <button className="wheel-hub" onClick={doSpin} disabled={!canSpin} aria-label="Spin wheel">
-                    <div>{isSpinning ? "..." : "SPIN"}</div>
+                    <div>{isSpinning ? "..." : auctionPaused ? "PAUSED" : "SPIN"}</div>
                     <span>{availablePlayers.length} LEFT</span>
                   </button>
                 </div>
                 {isAdmin ? (
                 <>
                 <button id="spin-trigger" className="spin-btn" onClick={doSpin} disabled={!canSpin}>
-                  <i className={`fa-solid ${isSpinning ? "fa-spinner fa-spin" : "fa-bolt"}`}></i>
-                  {isSpinning ? "SPINNING..." : nextSpinIn > 0 && !autoSpinPaused ? `NEXT SPIN IN ${nextSpinIn}s` : "SPIN NEXT PLAYER"}
+                  <i className={`fa-solid ${isSpinning ? "fa-spinner fa-spin" : auctionPaused ? "fa-pause" : "fa-bolt"}`}></i>
+                  {isSpinning ? "SPINNING..." : auctionPaused ? "AUCTION PAUSED" : "SPIN NEXT PLAYER"}
                 </button>
-                {nextSpinIn > 0 && <button className="btn btn-ghost btn-sm" onClick={toggleNextSpinPause} aria-pressed={autoSpinPaused}>
-                  <i className={`fa-solid ${autoSpinPaused ? "fa-play" : "fa-pause"}`}></i>
-                  {autoSpinPaused ? `Resume Auto Spin (${nextSpinIn}s)` : "Pause Auto Spin"}
-                </button>}
                 </>
                 ) : (
                 <div className="viewer-live-pill"><i className="fa-solid fa-broadcast-tower"></i> {isSpinning ? "Wheel Spinning..." : "Waiting for next spin"}</div>
@@ -1672,13 +1805,14 @@ export default function App() {
                       </div>
                       <div className="player-hero" style={{marginTop:10}}>
                         <div className="avatar avatar-focus">
-                          {activePlayer.photo ? <img src={activePlayer.photo} alt={activePlayer.name} /> : <div className="avatar-initials">{initials(activePlayer.name)}</div>}
+                          <SafeImg src={activePlayer.photo} alt={activePlayer.name} fallback={<div className="avatar-initials">{initials(activePlayer.name)}</div>} />
                           <div className="avatar-badge">NO. {activePlayer.number}</div>
                         </div>
                         <div className="player-meta">
                           <div className="player-role">{activePlayer.role}</div>
                           <h3 className="player-name focus-name">{activePlayer.name || <span className="muted">Unnamed</span>}</h3>
                           {activePlayer.mobile && <div className="player-mobile"><i className="fa-solid fa-phone"></i> {activePlayer.mobile}</div>}
+                          {activePlayer.place && <div className="player-mobile"><i className="fa-solid fa-location-dot"></i> {activePlayer.place}</div>}
                           <div className="meta-row">
                             <div className="meta-box">
                               <div className="meta-k">Base Value</div>
@@ -1792,14 +1926,9 @@ export default function App() {
                           <div>
                             <div style={{fontWeight:800, fontSize:16, marginBottom:4}}><i className="fa-solid fa-circle-check" style={{color:"var(--amber)"}}></i> Sold to {lastSold?.teamName}</div>
                             <div className="muted" style={{fontSize:13}}>Amount: <span className="mono" style={{color:"var(--amber)"}}>{fmt(lastSold?.amount||0)} pts</span>. Added to team roster and points deducted.</div>
-                            {nextSpinIn > 0 && <div className="muted" style={{fontSize:12,marginTop:4}}>{autoSpinPaused ? `Auto spin paused with ${nextSpinIn} seconds remaining.` : `Next player spins in ${nextSpinIn} seconds.`}</div>}
                           </div>
                           {isAdmin && <div className="row" style={{flexWrap:"wrap",justifyContent:"flex-end"}}>
-                            {nextSpinIn > 0 && <button className="btn btn-ghost btn-sm" onClick={toggleNextSpinPause} aria-pressed={autoSpinPaused}>
-                              <i className={`fa-solid ${autoSpinPaused ? "fa-play" : "fa-pause"}`}></i>
-                              {autoSpinPaused ? `Resume Auto Spin (${nextSpinIn}s)` : "Pause Auto Spin"}
-                            </button>}
-                            <button className="btn btn-primary" onClick={nextSpin}><i className="fa-solid fa-forward"></i> Spin Now</button>
+                            <button className="btn btn-primary" onClick={nextSpin}><i className="fa-solid fa-forward"></i> Spin Next Player</button>
                           </div>}
                         </div>
                       </div>
@@ -1851,7 +1980,7 @@ export default function App() {
                     <div className={`roster-team ${printTeamId === team.id ? "print-target" : ""}`} key={team.id}>
                       <div className="roster-head">
                       <div className="row" style={{alignItems:"center"}}>
-                        {team.logo ? <img className="mini-avatar" src={team.logo} alt={team.name} style={{width:52,height:52,borderRadius:14}} /> : <div className="mini-avatar" style={{width:52,height:52,borderRadius:14}}>{initials(team.name)}</div>}
+                        <SafeImg className="mini-avatar" src={team.logo} alt={team.name} style={{width:52,height:52,borderRadius:14}} fallback={<div className="mini-avatar" style={{width:52,height:52,borderRadius:14}}>{initials(team.name)}</div>} />
                         <div>
                           <h4 className="roster-name">{team.name}</h4>
                           <div className="roster-meta">{roster.length} player(s)  Spent {fmt(spent)} pts</div>
@@ -1869,9 +1998,10 @@ export default function App() {
                         <div className="squad-grid">
                           {roster.map((p, i) => (
                             <div className="squad-card" key={p.id} style={{animationDelay:`${i*40}ms`}}>
-                              {p.photo ? <img className="squad-photo" src={p.photo} alt={p.name} /> : <div className="squad-photo">{initials(p.name)}</div>}
+                              <SafeImg className="squad-photo" src={p.photo} alt={p.name} fallback={<div className="squad-photo">{initials(p.name)}</div>} />
                               <div className="squad-name">#{p.number} {p.name}</div>
                               <div className="squad-role">{p.role}</div>
+                              {p.place && <div className="squad-mobile"><i className="fa-solid fa-location-dot"></i> {p.place}</div>}
                               {p.mobile && <div className="squad-mobile"><i className="fa-solid fa-phone"></i> {p.mobile}</div>}
                               <div className="squad-price">{fmt(p.soldAmount)} pts</div>
                             </div>
@@ -1931,7 +2061,7 @@ export default function App() {
                         {p.photo ? <img className="mini-avatar" src={p.photo} alt={p.name} /> : <div className="mini-avatar">{initials(p.name)}</div>}
                         <div className="row-main">
                           <div className="row-name">{p.name}</div>
-                          <div className="row-sub">{p.role} • Base {fmt(p.basePrice)}</div>
+                          <div className="row-sub">{p.role}{p.place ? ` • ${p.place}` : ""} • Base {fmt(p.basePrice)}</div>
                         </div>
                         <button className="btn btn-ghost btn-sm no-print" onClick={()=>requeueOne(p.id)}><i className="fa-solid fa-rotate-left"></i> Re-queue</button>
                       </div>
@@ -1954,7 +2084,7 @@ export default function App() {
                       return (
                         <div className="player-row" key={p.id}>
                           <div className="num-badge">#{p.number}</div>
-                          {p.photo ? <img className="mini-avatar" src={p.photo} alt={p.name} /> : <div className="mini-avatar">{initials(p.name)}</div>}
+                    <SafeImg className="mini-avatar" src={p.photo} alt={p.name} fallback={<div className="mini-avatar">{initials(p.name)}</div>} />
                           <div className="row-main">
                             <div className="row-name">{p.name}</div>
                             <div className="row-sub">{team?.name || "—"}</div>
@@ -1998,7 +2128,7 @@ export default function App() {
                   <div className="roster-team" key={team.id}>
                     <div className="roster-head">
                       <div className="row" style={{alignItems:"center"}}>
-                        {team.logo ? <img className="mini-avatar" src={team.logo} alt={team.name} style={{width:52,height:52,borderRadius:14}} /> : <div className="mini-avatar" style={{width:52,height:52,borderRadius:14}}>{initials(team.name)}</div>}
+                        <SafeImg className="mini-avatar" src={team.logo} alt={team.name} style={{width:52,height:52,borderRadius:14}} fallback={<div className="mini-avatar" style={{width:52,height:52,borderRadius:14}}>{initials(team.name)}</div>} />
                         <div>
                           <h4 className="roster-name">{team.name}</h4>
                           <div className="roster-meta">{roster.length} player(s)  Balance left {fmt(team.balance)} pts</div>
@@ -2010,8 +2140,9 @@ export default function App() {
                       <div className="squad-grid">
                         {roster.map(p => (
                           <div className="squad-card" key={p.id}>
-                            {p.photo ? <img className="squad-photo" src={p.photo} alt={p.name} /> : <div className="squad-photo">{initials(p.name)}</div>}
+                            <SafeImg className="squad-photo" src={p.photo} alt={p.name} fallback={<div className="squad-photo">{initials(p.name)}</div>} />
                             <div className="squad-name">#{p.number} {p.name}</div>
+                            {p.place && <div className="squad-mobile"><i className="fa-solid fa-location-dot"></i> {p.place}</div>}
                             {p.mobile && <div className="squad-mobile"><i className="fa-solid fa-phone"></i> {p.mobile}</div>}
                             <div className="squad-price">{fmt(p.soldAmount)} pts</div>
                           </div>

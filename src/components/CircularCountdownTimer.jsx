@@ -13,6 +13,7 @@ const CircularCountdownTimer = forwardRef(function CircularCountdownTimer(
   const expiryRef = useRef(null);
   const endTimeRef = useRef(null);
   const durationMsRef = useRef(0);
+  const pausedRemainingMsRef = useRef(0);
   const runningRef = useRef(false);
   const onExpireRef = useRef(onExpire);
 
@@ -37,6 +38,7 @@ const CircularCountdownTimer = forwardRef(function CircularCountdownTimer(
       frameRef.current = null;
     }
     endTimeRef.current = null;
+    pausedRemainingMsRef.current = 0;
     runningRef.current = false;
     setRemaining(0);
     setProgress(0);
@@ -54,9 +56,49 @@ const CircularCountdownTimer = forwardRef(function CircularCountdownTimer(
       expiryRef.current = null;
     }
     endTimeRef.current = null;
+    pausedRemainingMsRef.current = 0;
     runningRef.current = false;
     setRunning(false);
   }, []);
+
+  const pause = useCallback(() => {
+    if (endTimeRef.current !== null) {
+      pausedRemainingMsRef.current = Math.max(0, endTimeRef.current - performance.now());
+    }
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    }
+    if (expiryRef.current !== null) {
+      clearTimeout(expiryRef.current);
+      expiryRef.current = null;
+    }
+    endTimeRef.current = null;
+    runningRef.current = false;
+    setRunning(false);
+  }, []);
+
+  const resume = useCallback(() => {
+    const remainingMs = pausedRemainingMsRef.current;
+    if (!(remainingMs > 0) || endTimeRef.current !== null) return;
+    durationMsRef.current = Math.max(durationMsRef.current, remainingMs);
+    endTimeRef.current = performance.now() + remainingMs;
+    runningRef.current = true;
+    setRunning(true);
+    setRemaining(Math.ceil(remainingMs / 1000));
+    setProgress(remainingMs / durationMsRef.current);
+    expiryRef.current = setTimeout(expireWhenDue, remainingMs);
+
+    const tick = () => {
+      if (endTimeRef.current === null) return;
+      const nextMs = Math.max(0, endTimeRef.current - performance.now());
+      setRemaining(Math.ceil(nextMs / 1000));
+      setProgress(nextMs / durationMsRef.current);
+      if (nextMs === 0) { expireWhenDue(); return; }
+      frameRef.current = requestAnimationFrame(tick);
+    };
+    frameRef.current = requestAnimationFrame(tick);
+  }, [expireWhenDue]);
 
   const start = useCallback((seconds) => {
     if (frameRef.current !== null) {
@@ -67,6 +109,7 @@ const CircularCountdownTimer = forwardRef(function CircularCountdownTimer(
       clearTimeout(expiryRef.current);
       expiryRef.current = null;
     }
+    pausedRemainingMsRef.current = 0;
 
     const parsedSeconds = Number(seconds);
     const duration = Number.isFinite(parsedSeconds) ? Math.max(0, Math.floor(parsedSeconds)) : 0;
@@ -131,7 +174,9 @@ const CircularCountdownTimer = forwardRef(function CircularCountdownTimer(
     resetBidTimer: start,
     addSeconds,
     stop,
-  }), [addSeconds, start, stop]);
+    pause,
+    resume,
+  }), [addSeconds, start, stop, pause, resume]);
 
   useEffect(() => () => stop(), [stop]);
 
